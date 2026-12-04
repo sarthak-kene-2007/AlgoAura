@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
+
+from dotenv import load_dotenv
 
 from ocr_auditor.interfaces import (
     AuditLLMClient,
@@ -47,6 +50,7 @@ class GeminiAuditLLMClient:
     @classmethod
     def from_env(cls) -> GeminiAuditLLMClient | None:
         """Create a Gemini client from env vars, or return None if not configured."""
+        load_dotenv(override=False)
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
             return None
@@ -105,6 +109,19 @@ class GeminiAuditLLMClient:
         return json.loads(response.text or "{}")
 
 
+def _parse_positive_int(value: Any) -> int | None:
+    """Extract a positive integer page number from LLM output, returning None if invalid."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 1 else None
+    match = re.search(r"\d+", str(value))
+    if not match:
+        return None
+    parsed = int(match.group(0))
+    return parsed if parsed >= 1 else None
+
+
 def _resolve_citation(
     raw_item: dict[str, Any], reference_chunks: list[IngestedChunk]
 ) -> Citation | None:
@@ -116,15 +133,16 @@ def _resolve_citation(
     filename = (
         cit_dict.get("filename") if isinstance(cit_dict, dict) else raw_item.get("filename")
     )
-    page = cit_dict.get("page") if isinstance(cit_dict, dict) else raw_item.get("page")
+    raw_page = cit_dict.get("page") if isinstance(cit_dict, dict) else raw_item.get("page")
+    page_num = _parse_positive_int(raw_page)
     snippet = (
         cit_dict.get("snippet") if isinstance(cit_dict, dict) else raw_item.get("snippet")
     )
 
     matched_chunk: IngestedChunk | None = None
-    if filename is not None and page is not None:
+    if filename is not None and page_num is not None:
         for chunk in reference_chunks:
-            if chunk.filename == str(filename) and chunk.page == int(page):
+            if chunk.filename == str(filename) and chunk.page == page_num:
                 matched_chunk = chunk
                 break
 
@@ -285,6 +303,14 @@ class HandwrittenNoteAuditor:
             return NoteAuditReport(
                 workspace_id=workspace_id,
                 summary="Note audit could not be completed due to an LLM error.",
+                warnings=warnings,
+            )
+
+        if not isinstance(raw_report, dict):
+            warnings.append("Audit LLM returned an unexpected non-object response.")
+            return NoteAuditReport(
+                workspace_id=workspace_id,
+                summary="Note audit could not be parsed from LLM output.",
                 warnings=warnings,
             )
 

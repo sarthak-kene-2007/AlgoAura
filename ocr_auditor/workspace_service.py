@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from ocr_auditor.auditor import HandwrittenNoteAuditor
+from ocr_auditor.auditor import REFERENCE_SOURCE_TYPES, HandwrittenNoteAuditor
 from ocr_auditor.ingestion import ingest_file
 from ocr_auditor.interfaces import (
     AuditLLMClient,
@@ -66,7 +66,20 @@ def handle_workspace_upload(
         warnings.append("ChunkIndexWriter not wired yet; chunks were not indexed in ChromaDB.")
 
     if ingestion_res.chunks and graph_updater is not None:
-        graph_updater.update_from_chunks(workspace_id, ingestion_res.chunks)
+        should_update_graph = True
+        if ingestion_res.source_type == SourceType.HANDWRITTEN_NOTES and retriever is not None:
+            # Preserve an existing textbook/slides concept DAG instead of replacing it
+            # with concepts extracted solely from a student's handwritten note.
+            existing_refs = retriever.query_reference_chunks(
+                workspace_id=workspace_id,
+                query_text=ingestion_res.extracted_preview or "concepts",
+                source_types=REFERENCE_SOURCE_TYPES,
+                top_k=1,
+            )
+            if existing_refs:
+                should_update_graph = False
+        if should_update_graph:
+            graph_updater.update_from_chunks(workspace_id, ingestion_res.chunks)
 
     audit_report: NoteAuditReport | None = None
     if ingestion_res.source_type == SourceType.HANDWRITTEN_NOTES:
@@ -100,6 +113,7 @@ def handle_workspace_upload(
         source_type=ingestion_res.source_type,
         extracted_preview=ingestion_res.extracted_preview,
         chunk_count=len(ingestion_res.chunks),
+        ocr_result=ingestion_res.ocr_result,
         audit_report=audit_report,
         warnings=warnings,
     )

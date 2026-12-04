@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ai_engine.auth import auth_router
 from ai_engine.router import router as member1_router
+from ocr_auditor.api_router import router as member2_router
 from backend.db.sample_routes import router as sample_router
 
 
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(sample_router)
     app.include_router(member1_router)
+    app.include_router(member2_router)
 
     @app.get("/health", tags=["health"])
     def health_check() -> dict[str, str]:

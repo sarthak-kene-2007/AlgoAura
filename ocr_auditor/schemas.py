@@ -222,5 +222,6 @@ class WorkspaceUploadResponse(BaseModel):
     source_type: SourceType
     extracted_preview: str = ""
     chunk_count: int = 0
+    ocr_result: OCRResult | None = None
     audit_report: NoteAuditReport | None = None
     warnings: list[str] = Field(default_factory=list)
