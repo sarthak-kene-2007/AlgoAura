@@ -14,8 +14,16 @@ htmlcov/
 # Environment variables & secrets
 .env
 *.local.env
+.env.local
 
 # OS & editor files
 .DS_Store
 .vscode/
 .idea/
+
+# SQLite & ChromaDB local persistence (Vyom AI)
+*.db
+*.sqlite
+*.sqlite3
+backend/db/*.db
+chroma_data/

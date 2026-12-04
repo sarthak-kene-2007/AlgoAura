@@ -1,0 +1,73 @@
+{
+  "workspace_id": "ws-alex-stem",
+  "student": "Alex",
+  "mode": "stem",
+  "estimated_rescue_minutes": 15,
+  "prioritized_weak_concepts": [
+    {
+      "concept_id": "c-chain-rule",
+      "label": "Chain Rule",
+      "status": "GAP",
+      "mastery_score": 0.34,
+      "decay_risk": "high",
+      "priority": 1,
+      "unlocks": ["c-partial-derivatives", "c-backpropagation"]
+    },
+    {
+      "concept_id": "c-lr-scheduling",
+      "label": "Learning Rate Scheduling",
+      "status": "GAP",
+      "mastery_score": 0.25,
+      "decay_risk": "high",
+      "priority": 2,
+      "unlocks": []
+    },
+    {
+      "concept_id": "c-backpropagation",
+      "label": "Backpropagation",
+      "status": "GAP",
+      "mastery_score": 0.28,
+      "decay_risk": "medium",
+      "priority": 3,
+      "unlocks": ["c-vanishing-gradients"]
+    },
+    {
+      "concept_id": "c-gradient-descent",
+      "label": "Gradient Descent",
+      "status": "DEVELOPING",
+      "mastery_score": 0.62,
+      "decay_risk": "medium",
+      "priority": 4,
+      "unlocks": ["c-lr-scheduling"]
+    }
+  ],
+  "missing_prerequisites": [
+    {
+      "blocked_concept_id": "c-backpropagation",
+      "blocked_concept_label": "Backpropagation",
+      "prerequisite_id": "c-chain-rule",
+      "prerequisite_label": "Chain Rule",
+      "why_it_matters": "Backpropagation recursively multiplies local Jacobians; without Chain Rule fluency, weight updates are miscomputed."
+    }
+  ],
+  "study_guide": [
+    {
+      "step": 1,
+      "title": "Fix Root Blocker: Chain Rule (5 min)",
+      "action": "Work through 2 scalar composite examples f(g(x)) and complete 1 Feynman voice explanation in Vyom AI.",
+      "citation": "deep_learning_ch4_backprop.pdf — p. 11"
+    },
+    {
+      "step": 2,
+      "title": "Correct Handwritten Update Sign (3 min)",
+      "action": "Update your handwritten note from w + lr*grad to w - lr*grad and verify with a 1D parabola example.",
+      "citation": "lecture05_gradient_descent.pptx — Slide 12"
+    },
+    {
+      "step": 3,
+      "title": "Bridge Missing Note Section: Learning Rate Scheduling (7 min)",
+      "action": "Read the step decay vs. cosine annealing comparison and answer 2 adaptive quiz items.",
+      "citation": "deep_learning_ch4_backprop.pdf — p. 44"
+    }
+  ]
+}

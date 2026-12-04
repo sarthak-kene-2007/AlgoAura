@@ -1,0 +1,73 @@
+{
+  "workspace_id": "ws-alex-ielts",
+  "student": "Alex",
+  "mode": "ielts",
+  "estimated_rescue_minutes": 15,
+  "prioritized_weak_concepts": [
+    {
+      "concept_id": "ielts-coherence-cohesion",
+      "label": "Coherence & Cohesion",
+      "status": "GAP",
+      "mastery_score": 0.32,
+      "decay_risk": "high",
+      "priority": 1,
+      "unlocks": ["ielts-task-response"]
+    },
+    {
+      "concept_id": "ielts-topic-sentences",
+      "label": "Paragraph Topic Sentences",
+      "status": "GAP",
+      "mastery_score": 0.35,
+      "decay_risk": "high",
+      "priority": 2,
+      "unlocks": ["ielts-coherence-cohesion"]
+    },
+    {
+      "concept_id": "ielts-lexical-resource",
+      "label": "Lexical Resource",
+      "status": "DEVELOPING",
+      "mastery_score": 0.59,
+      "decay_risk": "medium",
+      "priority": 3,
+      "unlocks": []
+    },
+    {
+      "concept_id": "ielts-task-response",
+      "label": "Task Response",
+      "status": "DEVELOPING",
+      "mastery_score": 0.64,
+      "decay_risk": "medium",
+      "priority": 4,
+      "unlocks": []
+    }
+  ],
+  "missing_prerequisites": [
+    {
+      "blocked_concept_id": "ielts-coherence-cohesion",
+      "blocked_concept_label": "Coherence & Cohesion",
+      "prerequisite_id": "ielts-cohesive-devices",
+      "prerequisite_label": "Cohesive Devices & Referencing",
+      "why_it_matters": "Moving from Band 5.5 to Band 7+ requires pronoun/lexical referencing instead of repeating 'Moreover' or 'Furthermore'."
+    }
+  ],
+  "study_guide": [
+    {
+      "step": 1,
+      "title": "Eliminate Mechanical Linkers (5 min)",
+      "action": "Rewrite 3 sentences from your handwritten draft using pronoun referencing ('this shift', 'such tools') instead of 'Moreover'.",
+      "citation": "idp_ielts_band_descriptors.pdf — p. 3"
+    },
+    {
+      "step": 2,
+      "title": "Add Concession for Task Response (5 min)",
+      "action": "Draft a 3-sentence counter-argument paragraph acknowledging digital distraction before rebutting it.",
+      "citation": "idp_ielts_band_descriptors.pdf — p. 2"
+    },
+    {
+      "step": 3,
+      "title": "Upgrade Lexical Resource (5 min)",
+      "action": "Replace 'technology is good' with precise academic collocations ('pedagogical efficacy', 'equitable access').",
+      "citation": "idp_ielts_band_descriptors.pdf — p. 4"
+    }
+  ]
+}

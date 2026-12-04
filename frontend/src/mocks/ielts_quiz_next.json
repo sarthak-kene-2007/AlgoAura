@@ -1,0 +1,14 @@
+{
+  "question_id": "q-ielts-cc-01",
+  "concept_id": "ielts-coherence-cohesion",
+  "difficulty": "medium",
+  "type": "mcq",
+  "question": "Which revision best improves Coherence & Cohesion (Band 7+) over: 'Technology helps students. Moreover, schools buy laptops. Moreover, scores rise.'?",
+  "options": [
+    "By equipping classrooms with laptops, digital tools streamline independent research, which in turn supports stronger academic outcomes.",
+    "Technology helps students. Furthermore, schools buy laptops. Furthermore, scores rise.",
+    "Technology is good and laptops are bought by schools and scores rise.",
+    "Moreover, technology helps students, and moreover, scores rise."
+  ],
+  "agent_thought": "Quiz Agent (Vyom AI — IELTS Prep): Targeting Alex's GAP in Coherence & Cohesion (0.32) caused by repetitive 'Moreover' transitions in his handwritten essay."
+}

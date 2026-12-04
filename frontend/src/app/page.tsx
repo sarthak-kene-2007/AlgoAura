@@ -6,6 +6,8 @@ import { KnowledgeGraphView } from "@/components/graph/KnowledgeGraphView";
 import { QuizArenaView } from "@/components/quiz/QuizArenaView";
 import { AppShell } from "@/components/shell/AppShell";
 import { VaultSplitViewer } from "@/components/vault/VaultSplitViewer";
+import { useWorkspace } from "@/context/WorkspaceContext";
+import { vyomApi } from "@/lib/api";
 import {
   clearUserSession,
   fetchWorkspaceGraph,
@@ -50,6 +52,7 @@ export default function VyomWorkspacePage() {
     string | undefined
   >(undefined);
   const [isMockMode, setIsMockMode] = useState<boolean>(true);
+  const { workspaceId, mode, refreshToken } = useWorkspace();
 
   useEffect(() => {
     if (sessionState === null) {
@@ -61,7 +64,10 @@ export default function VyomWorkspacePage() {
     setGraphLoading(true);
     setGraphError(null);
     try {
-      const res = await fetchWorkspaceGraph(MOCK_WORKSPACE_ID);
+      const res =
+        workspaceId === MOCK_WORKSPACE_ID
+          ? await fetchWorkspaceGraph(workspaceId)
+          : await vyomApi.fetchGraphForApp(workspaceId, mode);
       setGraphData(res.data);
       setIsMockMode(res.isMockFallback);
     } catch {
@@ -69,12 +75,16 @@ export default function VyomWorkspacePage() {
     } finally {
       setGraphLoading(false);
     }
-  }, []);
+  }, [workspaceId, mode]);
 
   useEffect(() => {
     if (!sessionState || sessionState === SESSION_HYDRATING) return;
     let active = true;
-    fetchWorkspaceGraph(MOCK_WORKSPACE_ID)
+    const loader =
+      workspaceId === MOCK_WORKSPACE_ID
+        ? fetchWorkspaceGraph(workspaceId)
+        : vyomApi.fetchGraphForApp(workspaceId, mode);
+    loader
       .then((res) => {
         if (!active) return;
         setGraphData(res.data);
@@ -90,7 +100,7 @@ export default function VyomWorkspacePage() {
     return () => {
       active = false;
     };
-  }, [sessionState]);
+  }, [sessionState, workspaceId, mode, refreshToken]);
 
   const handleNoteAdded = (
     note: VaultNoteDocument,
@@ -133,7 +143,7 @@ export default function VyomWorkspacePage() {
     >
       {activeTab === "vault" && (
         <VaultSplitViewer
-          workspaceId={MOCK_WORKSPACE_ID}
+          workspaceId={workspaceId}
           notes={vaultNotes}
           onNoteAdded={handleNoteAdded}
           isMockMode={isMockMode}
@@ -153,7 +163,8 @@ export default function VyomWorkspacePage() {
 
       {activeTab === "quiz" && (
         <QuizArenaView
-          workspaceId={MOCK_WORKSPACE_ID}
+          key={workspaceId}
+          workspaceId={workspaceId}
           initialConceptId={quizFocusConceptId}
           initialTrace={MOCK_INITIAL_TRACE}
           onMockStatusChange={setIsMockMode}

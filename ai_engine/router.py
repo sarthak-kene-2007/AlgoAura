@@ -36,12 +36,16 @@ class AiEngineServices:
     vector_store: ChromaVectorStore
     graph_manager: ConceptGraphManager
     orchestrator: VyomAgentOrchestrator
+    graph_persistence: Any | None = None
+    workspace_adapter: Any | None = None
 
 
 def create_ai_services(
     persist_directory: str | Path | None = None,
     collection_name: str = "vyom_study_chunks",
     use_gemini_if_configured: bool = True,
+    graph_persistence: Any | None = None,
+    workspace_adapter: Any | None = None,
 ) -> AiEngineServices:
     """Instantiate Member 1's vector store, concept graph manager, and LangGraph orchestrator."""
     graph_llm = None
@@ -54,7 +58,10 @@ def create_ai_services(
         persist_directory=persist_directory,
         collection_name=collection_name,
     )
-    graph_manager = ConceptGraphManager(llm_client=graph_llm)
+    graph_manager = ConceptGraphManager(
+        llm_client=graph_llm,
+        persistence=graph_persistence,
+    )
     orchestrator = VyomAgentOrchestrator(
         vector_store=vector_store,
         graph_manager=graph_manager,
@@ -64,14 +71,29 @@ def create_ai_services(
         vector_store=vector_store,
         graph_manager=graph_manager,
         orchestrator=orchestrator,
+        graph_persistence=graph_persistence,
+        workspace_adapter=workspace_adapter,
     )
 
 
 @lru_cache(maxsize=1)
 def get_ai_services() -> AiEngineServices:
-    """Return process-wide singleton services (overridable via FastAPI dependency_overrides)."""
+    """Return process-wide singleton services backed by SQLite & optional VYOM_CHROMA_DIR."""
     persist_dir = os.getenv("VYOM_CHROMA_DIR", "").strip() or None
-    return create_ai_services(persist_directory=persist_dir)
+    graph_persistence = None
+    workspace_adapter = None
+    try:
+        from backend.db.adapters import SQLiteConceptGraphStore, SQLiteWorkspaceAdapter
+
+        graph_persistence = SQLiteConceptGraphStore()
+        workspace_adapter = SQLiteWorkspaceAdapter()
+    except Exception:
+        pass
+    return create_ai_services(
+        persist_directory=persist_dir,
+        graph_persistence=graph_persistence,
+        workspace_adapter=workspace_adapter,
+    )
 
 
 router = APIRouter(prefix="/api/workspace", tags=["member1-ai-langgraph"])
@@ -131,6 +153,8 @@ async def upload_workspace_material(
             graph_updater=services.graph_manager,
             retriever=services.vector_store,
             concept_provider=services.graph_manager,
+            workspace_provider=services.workspace_adapter,
+            material_persistence=services.workspace_adapter,
         )
     except IngestionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -142,7 +166,7 @@ def get_workspace_graph(
     services: AiEngineServices = Depends(get_ai_services),
 ) -> GraphResponse:
     """Return the workspace's 8-12 concept DAG with mastery scores, status, and citations."""
-    if workspace_id not in services.graph_manager._graphs:
+    if not services.graph_manager.has_graph(workspace_id):
         chunks = services.vector_store.get_workspace_chunks(workspace_id, limit=100)
         if chunks:
             services.graph_manager.update_from_chunks(workspace_id, chunks)
@@ -159,7 +183,7 @@ def generate_next_quiz(
     services: AiEngineServices = Depends(get_ai_services),
 ) -> QuizQuestion:
     """Generate the next MCQ or Feynman question using the Quiz Generator Agent."""
-    if workspace_id not in services.graph_manager._graphs:
+    if not services.graph_manager.has_graph(workspace_id):
         chunks = services.vector_store.get_workspace_chunks(workspace_id, limit=100)
         if chunks:
             services.graph_manager.update_from_chunks(workspace_id, chunks)
@@ -185,7 +209,7 @@ def submit_quiz_answer(
 ) -> QuizSubmitResponse:
     """Evaluate student answer via Diagnostic Agent, run Remediation Tutor, and emit reasoning trace."""
     try:
-        return services.orchestrator.evaluate_submission(
+        result = services.orchestrator.evaluate_submission(
             workspace_id=workspace_id,
             question_id=payload.question_id,
             concept_id=payload.concept_id,
@@ -198,3 +222,46 @@ def submit_quiz_answer(
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    if services.graph_persistence is not None:
+        try:
+            services.graph_persistence.log_attempt(
+                workspace_id=workspace_id,
+                concept_id=payload.concept_id,
+                question_id=payload.question_id,
+                difficulty=(payload.difficulty.value if payload.difficulty else "Medium"),
+                question_type=payload.resolved_mode.value,
+                is_correct=result.is_correct,
+                answer=payload.resolved_answer,
+                mistake_type=result.diagnostic.mistake_type.value,
+            )
+        except Exception:
+            pass
+    return result
+
+
+@router.get("/{workspace_id}/revision-plan")
+def get_workspace_revision_plan(
+    workspace_id: str,
+    services: AiEngineServices = Depends(get_ai_services),
+) -> Any:
+    """Generate a prioritized Revision Radar plan using Member 2's service + SQLite mode."""
+    try:
+        from ocr_auditor import handle_revision_plan
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Member 2 revision radar dependencies unavailable: {exc}",
+        ) from exc
+
+    if not services.graph_manager.has_graph(workspace_id):
+        chunks = services.vector_store.get_workspace_chunks(workspace_id, limit=100)
+        if chunks:
+            services.graph_manager.update_from_chunks(workspace_id, chunks)
+
+    return handle_revision_plan(
+        workspace_id=workspace_id,
+        mastery_provider=services.graph_manager,
+        retriever=services.vector_store,
+        workspace_provider=services.workspace_adapter,
+    )
