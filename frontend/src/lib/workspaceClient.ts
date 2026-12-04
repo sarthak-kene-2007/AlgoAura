@@ -7,12 +7,14 @@ import {
   buildMockSubmissionResponse,
 } from "@/mocks/vyomMockData";
 import type {
+  AuthResponse,
   KnowledgeGraphResponse,
   QuizMode,
   QuizQuestion,
   QuizSubmissionResponse,
   SourceType,
   VaultNoteDocument,
+  VyomUserSession,
   WorkspaceUploadResponse,
 } from "@/types/vyom";
 
@@ -226,3 +228,129 @@ export async function submitQuizAnswer(
     };
   }
 }
+
+const SESSION_STORAGE_KEY = "vyom_ai_session";
+const sessionListeners = new Set<() => void>();
+let cachedRawSession: string | null = null;
+let cachedParsedSession: VyomUserSession | null = null;
+
+function notifySessionListeners() {
+  sessionListeners.forEach((listener) => listener());
+}
+
+export function subscribeUserSession(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  if (typeof window !== "undefined") {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_STORAGE_KEY) listener();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      sessionListeners.delete(listener);
+      window.removeEventListener("storage", onStorage);
+    };
+  }
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+export function getStoredUserSession(): VyomUserSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (raw === cachedRawSession) {
+      return cachedParsedSession;
+    }
+    cachedRawSession = raw;
+    if (!raw) {
+      cachedParsedSession = null;
+      return null;
+    }
+    const parsed = JSON.parse(raw) as VyomUserSession;
+    cachedParsedSession = parsed?.email ? parsed : null;
+    return cachedParsedSession;
+  } catch {
+    cachedParsedSession = null;
+    return null;
+  }
+}
+
+export function saveUserSession(session: VyomUserSession): void {
+  if (typeof window === "undefined") return;
+  const serialized = JSON.stringify(session);
+  cachedRawSession = serialized;
+  cachedParsedSession = session;
+  window.localStorage.setItem(SESSION_STORAGE_KEY, serialized);
+  notifySessionListeners();
+}
+
+export function clearUserSession(): void {
+  if (typeof window === "undefined") return;
+  cachedRawSession = null;
+  cachedParsedSession = null;
+  window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  notifySessionListeners();
+}
+
+/**
+ * Attempts POST /api/auth/login or /api/auth/register; falls back to an isolated
+ * frontend demo session when backend auth endpoints are not yet connected.
+ */
+export async function authenticateUser(params: {
+  mode: "login" | "signup";
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<FetchResult<VyomUserSession>> {
+  const endpoint =
+    params.mode === "signup" ? "/api/auth/register" : "/api/auth/login";
+
+  try {
+    const res = await fetch(apiUrl(endpoint), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: params.email,
+        password: params.password,
+        name: params.name,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const payload = (await res.json()) as AuthResponse;
+    const session: VyomUserSession = {
+      ...payload.user,
+      token: payload.access_token ?? payload.user?.token,
+      is_demo_session: false,
+    };
+    saveUserSession(session);
+    return { data: session, isMockFallback: false };
+  } catch {
+    const fallbackName =
+      params.name?.trim() ||
+      params.email.split("@")[0]?.replace(/[._-]+/g, " ") ||
+      "Student";
+    const formattedName = fallbackName
+      .split(" ")
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+
+    const demoSession: VyomUserSession = {
+      user_id: `demo-${Date.now()}`,
+      name: formattedName,
+      email: params.email.trim() || "student@vyom.ai",
+      is_demo_session: true,
+    };
+    saveUserSession(demoSession);
+    return {
+      data: demoSession,
+      isMockFallback: true,
+      notice:
+        "Backend /api/auth/* unavailable — signed in with frontend Demo Session.",
+    };
+  }
+}
+

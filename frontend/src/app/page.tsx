@@ -1,11 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { KnowledgeGraphView } from "@/components/graph/KnowledgeGraphView";
 import { QuizArenaView } from "@/components/quiz/QuizArenaView";
 import { AppShell } from "@/components/shell/AppShell";
 import { VaultSplitViewer } from "@/components/vault/VaultSplitViewer";
-import { fetchWorkspaceGraph } from "@/lib/workspaceClient";
+import {
+  clearUserSession,
+  fetchWorkspaceGraph,
+  getStoredUserSession,
+  subscribeUserSession,
+} from "@/lib/workspaceClient";
 import {
   MOCK_INITIAL_TRACE,
   MOCK_VAULT_NOTES,
@@ -15,9 +21,21 @@ import type {
   AppTab,
   KnowledgeGraphResponse,
   VaultNoteDocument,
+  VyomUserSession,
 } from "@/types/vyom";
 
+const SESSION_HYDRATING = Symbol("hydrating");
+
 export default function VyomWorkspacePage() {
+  const router = useRouter();
+  const sessionState = useSyncExternalStore<
+    VyomUserSession | null | typeof SESSION_HYDRATING
+  >(
+    subscribeUserSession,
+    getStoredUserSession,
+    () => SESSION_HYDRATING
+  );
+
   const [activeTab, setActiveTab] = useState<AppTab>("vault");
   const [vaultNotes, setVaultNotes] =
     useState<VaultNoteDocument[]>(MOCK_VAULT_NOTES);
@@ -32,6 +50,12 @@ export default function VyomWorkspacePage() {
     string | undefined
   >(undefined);
   const [isMockMode, setIsMockMode] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (sessionState === null) {
+      router.replace("/login");
+    }
+  }, [sessionState, router]);
 
   const loadGraph = useCallback(async () => {
     setGraphLoading(true);
@@ -48,6 +72,7 @@ export default function VyomWorkspacePage() {
   }, []);
 
   useEffect(() => {
+    if (!sessionState || sessionState === SESSION_HYDRATING) return;
     let active = true;
     fetchWorkspaceGraph(MOCK_WORKSPACE_ID)
       .then((res) => {
@@ -65,7 +90,7 @@ export default function VyomWorkspacePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [sessionState]);
 
   const handleNoteAdded = (
     note: VaultNoteDocument,
@@ -80,11 +105,31 @@ export default function VyomWorkspacePage() {
     setActiveTab("quiz");
   };
 
+  const handleSignOut = () => {
+    clearUserSession();
+    router.push("/login");
+  };
+
+  if (sessionState === SESSION_HYDRATING || sessionState === null) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FFF9F3] px-4">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#E7DCFF] border-t-[#5527C8]" />
+        <p className="mt-4 text-sm font-semibold text-[#10152F]/75">
+          {sessionState === null
+            ? "Redirecting to VYOM AI sign in..."
+            : "Loading VYOM AI workspace..."}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <AppShell
       activeTab={activeTab}
       onTabChange={setActiveTab}
       isMockMode={isMockMode}
+      userSession={sessionState}
+      onSignOut={handleSignOut}
     >
       {activeTab === "vault" && (
         <VaultSplitViewer

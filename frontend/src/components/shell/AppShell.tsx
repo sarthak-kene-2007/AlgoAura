@@ -4,10 +4,12 @@ import React, { useState } from "react";
 import {
   FileScan,
   GitFork,
+  LogOut,
   Menu,
   Sparkles,
   ChevronRight,
   Layers,
+  UserCircle2,
 } from "lucide-react";
 import { VyomLogo } from "@/components/brand/VyomLogo";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +21,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import type { AppTab } from "@/types/vyom";
+import type { AppTab, VyomUserSession } from "@/types/vyom";
 
 interface NavItem {
   id: AppTab;
@@ -81,12 +83,16 @@ interface SidebarBodyProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   isMockMode: boolean;
+  userSession: VyomUserSession | null;
+  onSignOut: () => void;
 }
 
 function SidebarBody({
   activeTab,
   onSelectTab,
   isMockMode,
+  userSession,
+  onSignOut,
 }: SidebarBodyProps) {
   return (
     <div className="flex h-full flex-col justify-between p-5 text-white">
@@ -169,34 +175,63 @@ function SidebarBody({
         </nav>
       </div>
 
-      {/* Bottom Workspace Card */}
-      <div className="mt-6 rounded-2xl border border-white/12 bg-white/6 p-4 backdrop-blur-sm">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-white/90">
-            Adaptive Engine
-          </span>
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-              isMockMode
-                ? "bg-[#FFE3CC]/20 text-[#FFD5B5] border border-[#FF781F]/35"
-                : "bg-[#36B978]/20 text-[#B9F0DA] border border-[#36B978]/40"
-            )}
-          >
+      {/* Bottom Workspace & User Session Card */}
+      <div className="mt-6 space-y-3">
+        <div className="rounded-2xl border border-white/12 bg-white/6 p-4 backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-white/90">
+              Adaptive Engine
+            </span>
             <span
               className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                isMockMode ? "bg-[#FF781F]" : "bg-[#36B978]"
+                "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                isMockMode
+                  ? "bg-[#FFE3CC]/20 text-[#FFD5B5] border border-[#FF781F]/35"
+                  : "bg-[#36B978]/20 text-[#B9F0DA] border border-[#36B978]/40"
               )}
-            />
-            {isMockMode ? "Mock Data" : "API Live"}
-          </span>
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  isMockMode ? "bg-[#FF781F]" : "bg-[#36B978]"
+                )}
+              />
+              {isMockMode ? "Mock Data" : "API Live"}
+            </span>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-white/60">
+            {isMockMode
+              ? "Displaying isolated frontend mock data until backend services are connected."
+              : "Connected to Vyom AI workspace endpoints."}
+          </p>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-white/60">
-          {isMockMode
-            ? "Displaying isolated frontend mock data until backend services are connected."
-            : "Connected to Vyom AI workspace endpoints."}
-        </p>
+
+        {userSession && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/12 bg-white/8 px-3.5 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF781F] to-[#813DE0] text-white">
+                <UserCircle2 className="h-4.5 w-4.5" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-white">
+                  {userSession.name}
+                </p>
+                <p className="truncate text-[10px] text-white/55">
+                  {userSession.email}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Sign out"
+              aria-label="Sign out"
+              className="shrink-0 rounded-xl p-2 text-white/70 hover:bg-white/15 hover:text-[#FFD5B5] transition-colors cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -206,6 +241,8 @@ interface AppShellProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   isMockMode: boolean;
+  userSession: VyomUserSession | null;
+  onSignOut: () => void;
   children: React.ReactNode;
 }
 
@@ -213,6 +250,8 @@ export function AppShell({
   activeTab,
   onTabChange,
   isMockMode,
+  userSession,
+  onSignOut,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -231,6 +270,8 @@ export function AppShell({
           activeTab={activeTab}
           onSelectTab={handleSelect}
           isMockMode={isMockMode}
+          userSession={userSession}
+          onSignOut={onSignOut}
         />
       </aside>
 
@@ -271,6 +312,8 @@ export function AppShell({
                     activeTab={activeTab}
                     onSelectTab={handleSelect}
                     isMockMode={isMockMode}
+                    userSession={userSession}
+                    onSignOut={onSignOut}
                   />
                 </SheetContent>
               </Sheet>

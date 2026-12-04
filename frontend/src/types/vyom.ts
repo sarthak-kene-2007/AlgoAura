@@ -191,3 +191,18 @@ export interface QuizSubmissionResponse {
   feynman_gaps?: string[];
   reasoning_trace: AgentReasoningEvent[];
 }
+
+/** Frontend Auth Session types (awaiting backend /api/auth/* wiring) */
+export interface VyomUserSession {
+  user_id: string;
+  name: string;
+  email: string;
+  token?: string;
+  is_demo_session: boolean;
+}
+
+export interface AuthResponse {
+  user: VyomUserSession;
+  access_token?: string;
+}
+
