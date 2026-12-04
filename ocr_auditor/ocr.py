@@ -16,6 +16,7 @@ from io import BytesIO
 from typing import Any
 
 import pytesseract
+from dotenv import load_dotenv
 from PIL import Image
 from pytesseract import Output, TesseractError, TesseractNotFoundError
 
@@ -160,6 +161,7 @@ class GeminiVisionOCRClient:
     @classmethod
     def from_env(cls) -> GeminiVisionOCRClient | None:
         """Build client from environment variables, or return None if unconfigured."""
+        load_dotenv(override=False)
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
             return None

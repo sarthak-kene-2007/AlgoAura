@@ -195,3 +195,35 @@ def test_auditor_handles_missing_api_key_gracefully(monkeypatch):
     report = auditor.audit("ws-1", [_note_chunk("Chain rule notes.")])
     assert report.missing_concepts == []
     assert any("GEMINI_API_KEY" in w for w in report.warnings)
+
+
+def test_auditor_handles_non_numeric_page_and_non_dict_llm_output():
+    ref = _ref_chunk("r1", "ml_book.pdf", 44, "Chain Rule formula.")
+    bad_page_payload = {
+        "missing_concepts": [
+            {
+                "concept": "Chain Rule",
+                "explanation": "Omitted from notes.",
+                "filename": "ml_book.pdf",
+                "page": "p. 44",
+            }
+        ]
+    }
+    auditor = HandwrittenNoteAuditor(
+        retriever=FakeRetriever([ref]),
+        llm_client=FakeAuditLLM(bad_page_payload),
+        allow_env_gemini=False,
+    )
+    report = auditor.audit("ws-1", [_note_chunk("Gradient descent notes.")])
+    assert len(report.missing_concepts) == 1
+    assert report.missing_concepts[0].textbook_citation is not None
+    assert report.missing_concepts[0].textbook_citation.page == 44
+
+    list_auditor = HandwrittenNoteAuditor(
+        retriever=FakeRetriever([ref]),
+        llm_client=FakeAuditLLM(["unexpected list"]),  # type: ignore[arg-type]
+        allow_env_gemini=False,
+    )
+    list_report = list_auditor.audit("ws-1", [_note_chunk("Gradient descent notes.")])
+    assert list_report.missing_concepts == []
+    assert any("unexpected non-object" in w.lower() for w in list_report.warnings)

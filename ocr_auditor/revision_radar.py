@@ -12,6 +12,8 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from dotenv import load_dotenv
+
 from ocr_auditor.auditor import REFERENCE_SOURCE_TYPES
 from ocr_auditor.interfaces import (
     MasteryStateProvider,
@@ -52,6 +54,7 @@ class GeminiStudyGuideLLMClient:
     @classmethod
     def from_env(cls) -> GeminiStudyGuideLLMClient | None:
         """Build client from environment variables, or return None if unconfigured."""
+        load_dotenv(override=False)
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
             return None

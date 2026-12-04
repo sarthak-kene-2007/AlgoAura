@@ -26,13 +26,15 @@ ocr_auditor/
 ├── auditor.py                  # Handwritten Note Auditor with citation grounding
 ├── revision_radar.py           # Time-decay + prerequisite priority revision plan builder
 ├── workspace_service.py        # Orchestration handlers ready for FastAPI routes
+├── api_router.py               # Member 2 FastAPI router for GET /revision-plan
 ├── README.md                   # This documentation
 └── tests/
     ├── test_image_preprocess.py
     ├── test_ocr.py
     ├── test_ingestion.py
     ├── test_auditor.py
-    └── test_revision_radar.py
+    ├── test_revision_radar.py
+    └── test_end_to_end_api.py
 ```
 
 ---
@@ -85,48 +87,10 @@ Implement the lightweight `Protocol` classes from `ocr_auditor/interfaces.py` in
 | `WorkspaceContextProvider` | Member 4 | SQLite `workspaces` (`stem` vs. `ielts` mode) |
 | `MaterialPersistenceProvider` | Member 4 | SQLite `materials` table |
 
-### FastAPI Route Wiring Example (for Member 1's FastAPI App)
+### FastAPI Route Wiring (Connected on Shared App)
 
-Once Member 1 sets up FastAPI, Member 2's router can call `handle_workspace_upload` and `handle_revision_plan` from `ocr_auditor/workspace_service.py`:
-
-```python
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from ocr_auditor import IngestionError, SourceType, handle_revision_plan, handle_workspace_upload
-
-router = APIRouter(prefix="/api/workspace", tags=["member2-ocr-auditor"])
-
-@router.post("/{workspace_id}/upload")
-async def upload_material(
-    workspace_id: str,
-    file: UploadFile = File(...),
-    source_type: SourceType | None = Form(default=None),
-):
-    raw_bytes = await file.read()
-    try:
-        return handle_workspace_upload(
-            workspace_id=workspace_id,
-            file_bytes=raw_bytes,
-            filename=file.filename or "upload",
-            source_type=source_type,
-            chunk_writer=member1_chroma_writer,
-            graph_updater=member1_graph_updater,
-            retriever=member1_chroma_retriever,
-            concept_provider=member1_concept_provider,
-            workspace_provider=member4_workspace_provider,
-            material_persistence=member4_material_persistence,
-        )
-    except IngestionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-@router.get("/{workspace_id}/revision-plan")
-def get_revision_plan(workspace_id: str):
-    return handle_revision_plan(
-        workspace_id=workspace_id,
-        mastery_provider=member1_4_mastery_provider,
-        retriever=member1_chroma_retriever,
-        workspace_provider=member4_workspace_provider,
-    )
-```
+- `POST /api/workspace/{workspace_id}/upload` in `ai_engine/router.py` calls `handle_workspace_upload` with `ChromaVectorStore` (`ChunkIndexWriter`, `ReferenceChunkRetriever`) and `ConceptGraphManager` (`ConceptGraphUpdater`, `ConceptListProvider`).
+- `GET /api/workspace/{workspace_id}/revision-plan` in `ocr_auditor/api_router.py` (mounted in `ai_engine/main.py`) calls `handle_revision_plan` with `get_ai_services().graph_manager` (`MasteryStateProvider`) and `get_ai_services().vector_store` (`ReferenceChunkRetriever`).
 
 ---
 
@@ -141,9 +105,9 @@ brew install python@3.12 tesseract
 /opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv
 source .venv/bin/activate
 
-# 3. Install Member 2 dependencies
+# 3. Install Member 1 and Member 2 dependencies together
 pip install --upgrade pip
-pip install -r requirements-member2.txt
+pip install -r requirements-member1.txt -r requirements-member2.txt
 ```
 
 ### Optional Gemini Credentials
@@ -158,6 +122,5 @@ cp ocr_auditor/.env.example .env
 ```
 
 ### Remaining Integration Dependencies
-1. **Member 1:** Shared FastAPI app, ChromaDB `ChunkIndexWriter` / `ReferenceChunkRetriever`, and NetworkX `ConceptGraphUpdater` / `ConceptListProvider` adapters.
-2. **Member 4:** SQLite persistence adapters for `MaterialPersistenceProvider`, `WorkspaceContextProvider`, and `MasteryStateProvider`.
-3. **API Router Registration:** Wire `POST /api/workspace/{id}/upload` and `GET /api/workspace/{id}/revision-plan` into Member 1's FastAPI app once created.
+1. **Member 4:** SQLite persistence adapters for `MaterialPersistenceProvider`, `WorkspaceContextProvider` (`stem`/`ielts` mode), and persistent `MasteryStateProvider` (`concepts`/`attempts`).
+2. **Member 3:** Connect the frontend Revision Radar view to `GET /api/workspace/{id}/revision-plan` (backend endpoint is now live).
