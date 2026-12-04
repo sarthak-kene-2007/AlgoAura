@@ -1,0 +1,9 @@
+{
+  "question_id": "q-stem-chain-feynman-02",
+  "concept_id": "c-chain-rule",
+  "difficulty": "medium",
+  "type": "feynman",
+  "question": "Explain the Chain Rule in your own words: why do we multiply local derivatives instead of adding them when computing how an early weight affects the final loss?",
+  "options": null,
+  "agent_thought": "Quiz Agent (Vyom AI): Diagnostic Agent backtracked from Backpropagation to upstream GAP 'Chain Rule' (0.34). Switching to Feynman 'Explain in Your Own Words' mode to test genuine intuition rather than formula memorization."
+}

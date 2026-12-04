@@ -1,0 +1,25 @@
+{
+  "workspace_id": "ws-alex-stem",
+  "filename": "alex_handwritten_backprop_notes.jpg",
+  "source_type": "handwritten",
+  "extracted_preview": "Backpropagation Notes (Alex): Compute dL/dw via chain rule across layers. Update rule written as: w_new = w_old + lr * (dL/dw). Covered Gradient Descent step loop and MSE loss.",
+  "missing_concepts": [
+    {
+      "concept_id": "c-lr-scheduling",
+      "concept_label": "Learning Rate Scheduling",
+      "severity": "high",
+      "message": "Your handwritten notes cover Gradient Descent, but missed Learning Rate Scheduling (cosine/step decay to stabilize convergence).",
+      "citation": "deep_learning_ch4_backprop.pdf — Textbook p. 44"
+    }
+  ],
+  "contradictions": [
+    {
+      "concept_id": "c-gradient-descent",
+      "concept_label": "Gradient Descent",
+      "student_claim": "w_new = w_old + lr * (dL/dw)",
+      "authoritative_claim": "w_new = w_old - lr * (dL/dw) — parameters move in the negative gradient direction to minimize loss.",
+      "message": "Your note adds +lr * (dL/dw) (gradient ascent), while Lecture Slide 12 and Textbook p. 18 subtract the gradient.",
+      "citation": "lecture05_gradient_descent.pptx — Slide 12; deep_learning_ch4_backprop.pdf — p. 18"
+    }
+  ]
+}

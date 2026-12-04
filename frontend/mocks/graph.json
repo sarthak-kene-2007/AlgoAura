@@ -1,0 +1,87 @@
+{
+  "nodes": [
+    {
+      "id": "c-derivatives",
+      "label": "Derivatives",
+      "mastery_score": 0.92,
+      "status": "MASTERED",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 6)", "alex_typed_summary.txt"]
+    },
+    {
+      "id": "c-chain-rule",
+      "label": "Chain Rule",
+      "mastery_score": 0.34,
+      "status": "GAP",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 11)", "alex_handwritten_backprop_notes.jpg"]
+    },
+    {
+      "id": "c-partial-derivatives",
+      "label": "Partial Derivatives",
+      "mastery_score": 0.58,
+      "status": "DEVELOPING",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 14)"]
+    },
+    {
+      "id": "c-gradient-vector",
+      "label": "Gradient Vector",
+      "mastery_score": 0.85,
+      "status": "MASTERED",
+      "sources": ["lecture05_gradient_descent.pptx (Slide 5)"]
+    },
+    {
+      "id": "c-loss-function",
+      "label": "Loss Functions (MSE & Cross-Entropy)",
+      "mastery_score": 0.88,
+      "status": "MASTERED",
+      "sources": ["alex_typed_summary.txt", "lecture05_gradient_descent.pptx (Slide 3)"]
+    },
+    {
+      "id": "c-gradient-descent",
+      "label": "Gradient Descent",
+      "mastery_score": 0.62,
+      "status": "DEVELOPING",
+      "sources": ["lecture05_gradient_descent.pptx (Slide 12)", "alex_handwritten_backprop_notes.jpg"]
+    },
+    {
+      "id": "c-lr-scheduling",
+      "label": "Learning Rate Scheduling",
+      "mastery_score": 0.25,
+      "status": "GAP",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 44)"]
+    },
+    {
+      "id": "c-backpropagation",
+      "label": "Backpropagation",
+      "mastery_score": 0.28,
+      "status": "GAP",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 12)", "alex_handwritten_backprop_notes.jpg"]
+    },
+    {
+      "id": "c-vanishing-gradients",
+      "label": "Vanishing Gradients",
+      "mastery_score": 0.51,
+      "status": "DEVELOPING",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 31)"]
+    },
+    {
+      "id": "c-weight-init",
+      "label": "Weight Initialization (Xavier/He)",
+      "mastery_score": 0.79,
+      "status": "MASTERED",
+      "sources": ["deep_learning_ch4_backprop.pdf (p. 38)"]
+    }
+  ],
+  "edges": [
+    { "source": "c-derivatives", "target": "c-chain-rule" },
+    { "source": "c-derivatives", "target": "c-partial-derivatives" },
+    { "source": "c-chain-rule", "target": "c-partial-derivatives" },
+    { "source": "c-partial-derivatives", "target": "c-gradient-vector" },
+    { "source": "c-chain-rule", "target": "c-backpropagation" },
+    { "source": "c-partial-derivatives", "target": "c-backpropagation" },
+    { "source": "c-loss-function", "target": "c-gradient-descent" },
+    { "source": "c-gradient-vector", "target": "c-gradient-descent" },
+    { "source": "c-gradient-descent", "target": "c-lr-scheduling" },
+    { "source": "c-backpropagation", "target": "c-vanishing-gradients" },
+    { "source": "c-weight-init", "target": "c-vanishing-gradients" }
+  ]
+}

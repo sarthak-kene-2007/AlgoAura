@@ -1,0 +1,75 @@
+{
+  "nodes": [
+    {
+      "id": "ielts-thesis-clarity",
+      "label": "Thesis & Position Clarity",
+      "mastery_score": 0.86,
+      "status": "MASTERED",
+      "sources": ["ielts_task2_essay_blueprint.pptx (Slide 3)"]
+    },
+    {
+      "id": "ielts-task-response",
+      "label": "Task Response",
+      "mastery_score": 0.64,
+      "status": "DEVELOPING",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 2)", "alex_handwritten_essay_draft.jpg"]
+    },
+    {
+      "id": "ielts-topic-sentences",
+      "label": "Paragraph Topic Sentences",
+      "mastery_score": 0.35,
+      "status": "GAP",
+      "sources": ["ielts_task2_essay_blueprint.pptx (Slide 6)"]
+    },
+    {
+      "id": "ielts-cohesive-devices",
+      "label": "Cohesive Devices & Referencing",
+      "mastery_score": 0.38,
+      "status": "GAP",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 3)", "alex_handwritten_essay_draft.jpg"]
+    },
+    {
+      "id": "ielts-coherence-cohesion",
+      "label": "Coherence & Cohesion",
+      "mastery_score": 0.32,
+      "status": "GAP",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 3)", "alex_handwritten_essay_draft.jpg"]
+    },
+    {
+      "id": "ielts-academic-collocations",
+      "label": "Academic Collocations",
+      "mastery_score": 0.56,
+      "status": "DEVELOPING",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 4)"]
+    },
+    {
+      "id": "ielts-lexical-resource",
+      "label": "Lexical Resource",
+      "mastery_score": 0.59,
+      "status": "DEVELOPING",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 4)"]
+    },
+    {
+      "id": "ielts-complex-clauses",
+      "label": "Complex Clause Linking",
+      "mastery_score": 0.81,
+      "status": "MASTERED",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 5)"]
+    },
+    {
+      "id": "ielts-grammatical-range",
+      "label": "Grammatical Range & Accuracy",
+      "mastery_score": 0.76,
+      "status": "MASTERED",
+      "sources": ["idp_ielts_band_descriptors.pdf (p. 5)"]
+    }
+  ],
+  "edges": [
+    { "source": "ielts-thesis-clarity", "target": "ielts-task-response" },
+    { "source": "ielts-topic-sentences", "target": "ielts-coherence-cohesion" },
+    { "source": "ielts-cohesive-devices", "target": "ielts-coherence-cohesion" },
+    { "source": "ielts-coherence-cohesion", "target": "ielts-task-response" },
+    { "source": "ielts-academic-collocations", "target": "ielts-lexical-resource" },
+    { "source": "ielts-complex-clauses", "target": "ielts-grammatical-range" }
+  ]
+}

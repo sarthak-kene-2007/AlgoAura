@@ -1,0 +1,25 @@
+{
+  "workspace_id": "ws-alex-ielts",
+  "filename": "alex_handwritten_essay_draft.jpg",
+  "source_type": "handwritten",
+  "extracted_preview": "Essay Draft (Alex): In my opinion technology is good for education. Moreover, it helps students learn fast. Moreover, schools use laptops every day.",
+  "missing_concepts": [
+    {
+      "concept_id": "ielts-task-response",
+      "concept_label": "Task Response",
+      "severity": "high",
+      "message": "Your draft states an opinion, but omits a balanced counter-argument / concession paragraph required for Band 7+ Task Response.",
+      "citation": "idp_ielts_band_descriptors.pdf — Band 7 Task Response, p. 2"
+    }
+  ],
+  "contradictions": [
+    {
+      "concept_id": "ielts-coherence-cohesion",
+      "concept_label": "Coherence & Cohesion",
+      "student_claim": "Repeated 'Moreover' at the start of consecutive sentences",
+      "authoritative_claim": "Avoid mechanical overuse of cohesive devices; vary referencing (pronouns, substitution, clause transitions).",
+      "message": "Your essay repeats 'Moreover' mechanically, which IDP Band Descriptors flag as a Band 5/6 Cohesion limiter.",
+      "citation": "idp_ielts_band_descriptors.pdf — Coherence & Cohesion, p. 3; ielts_task2_essay_blueprint.pptx — Slide 6"
+    }
+  ]
+}

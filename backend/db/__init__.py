@@ -1,0 +1,53 @@
+"""Vyom AI SQLite database layer (Member 4)."""
+
+from .database import DEFAULT_DB_PATH, get_connection, get_db_path, init_db
+from .crud import (
+    add_concept_edge,
+    create_material,
+    create_workspace,
+    delete_workspace,
+    get_concept,
+    get_graph_payload,
+    get_material,
+    get_prerequisite_ids,
+    get_weak_concepts,
+    get_workspace,
+    list_attempts,
+    list_concept_edges,
+    list_concepts,
+    list_materials,
+    list_workspaces,
+    record_attempt,
+    update_concept_mastery,
+    update_workspace_mode,
+    upsert_concept,
+)
+from .seed import seed_all, seed_sample_workspace
+
+__all__ = [
+    "DEFAULT_DB_PATH",
+    "get_db_path",
+    "get_connection",
+    "init_db",
+    "create_workspace",
+    "get_workspace",
+    "list_workspaces",
+    "update_workspace_mode",
+    "delete_workspace",
+    "create_material",
+    "get_material",
+    "list_materials",
+    "upsert_concept",
+    "get_concept",
+    "list_concepts",
+    "update_concept_mastery",
+    "add_concept_edge",
+    "list_concept_edges",
+    "get_prerequisite_ids",
+    "get_graph_payload",
+    "record_attempt",
+    "list_attempts",
+    "get_weak_concepts",
+    "seed_all",
+    "seed_sample_workspace",
+]

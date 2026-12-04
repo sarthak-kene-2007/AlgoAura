@@ -1,0 +1,14 @@
+{
+  "question_id": "q-stem-bp-hard-01",
+  "concept_id": "c-backpropagation",
+  "difficulty": "hard",
+  "type": "mcq",
+  "question": "In a 2-layer neural network with sigmoid activation a1 = sigma(z1), z1 = W1*x + b1, and loss L, how does Backpropagation compute dL/dW1?",
+  "options": [
+    "dL/dW1 = (dL/da1) * (da1/dz1) * (dz1/dW1) using the Chain Rule",
+    "dL/dW1 = (dL/da1) + (da1/dz1) + (dz1/dW1) by summing layer errors",
+    "dL/dW1 = dL/dW2 divided by the learning rate eta",
+    "dL/dW1 = W1 - eta * L directly without intermediate derivatives"
+  ],
+  "agent_thought": "Quiz Agent (Vyom AI): Student Alex has GAP status (0.28) on Backpropagation. Probing multi-layer gradient computation with a Hard MCQ to verify whether the blocker is Backpropagation mechanics or its upstream prerequisite (Chain Rule)."
+}
