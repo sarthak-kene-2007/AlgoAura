@@ -1,14 +1,29 @@
-# SQLite local database files (Vyom AI)
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables & secrets
+.env
+*.local.env
+.env.local
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
+
+# SQLite & ChromaDB local persistence (Vyom AI)
 *.db
 *.sqlite
 *.sqlite3
 backend/db/*.db
-
-# Python caches
-__pycache__/
-*.py[cod]
-.venv/
-
-# Local environment secrets
-.env
-.env.local
+chroma_data/
