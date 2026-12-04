@@ -15,6 +15,15 @@ from typing import Optional, Union
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "vyom_ai.db"
 
 SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    salt_hex TEXT NOT NULL,
+    password_hash_hex TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -34,13 +43,26 @@ CREATE TABLE IF NOT EXISTS materials (
 );
 
 CREATE TABLE IF NOT EXISTS concepts (
-    id TEXT PRIMARY KEY,
+    id TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     label TEXT NOT NULL,
     mastery_score REAL NOT NULL DEFAULT 0.0,
     status TEXT NOT NULL CHECK (status IN ('GAP', 'DEVELOPING', 'MASTERED')),
     last_reviewed_at TEXT,
+    PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS concept_details (
+    workspace_id TEXT NOT NULL,
+    concept_id TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'Core Concept',
+    source_references_json TEXT NOT NULL DEFAULT '[]',
+    attempts_count INTEGER NOT NULL DEFAULT 0,
+    correct_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (workspace_id, concept_id),
+    FOREIGN KEY (workspace_id, concept_id) REFERENCES concepts(workspace_id, id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS concept_edges (
@@ -49,8 +71,8 @@ CREATE TABLE IF NOT EXISTS concept_edges (
     target_id TEXT NOT NULL,
     PRIMARY KEY (workspace_id, source_id, target_id),
     FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
-    FOREIGN KEY (source_id) REFERENCES concepts(id) ON DELETE CASCADE,
-    FOREIGN KEY (target_id) REFERENCES concepts(id) ON DELETE CASCADE
+    FOREIGN KEY (workspace_id, source_id) REFERENCES concepts(workspace_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, target_id) REFERENCES concepts(workspace_id, id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS attempts (
@@ -68,9 +90,10 @@ CREATE TABLE IF NOT EXISTS attempts (
     answer TEXT NOT NULL,
     created_at TEXT NOT NULL,
     FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
-    FOREIGN KEY (concept_id) REFERENCES concepts(id) ON DELETE CASCADE
+    FOREIGN KEY (workspace_id, concept_id) REFERENCES concepts(workspace_id, id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_materials_workspace ON materials(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_concepts_workspace ON concepts(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_edges_workspace ON concept_edges(workspace_id);
@@ -83,7 +106,7 @@ def get_db_path(db_path: Optional[Union[str, Path]] = None) -> Path:
     """Resolve the SQLite file path from argument, VYOM_DB_PATH env var, or default."""
     if db_path is not None:
         return Path(db_path)
-    env_path = os.getenv("VYOM_DB_PATH")
+    env_path = os.getenv("VYOM_DB_PATH", "").strip()
     if env_path:
         return Path(env_path)
     return DEFAULT_DB_PATH

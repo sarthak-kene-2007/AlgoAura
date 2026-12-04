@@ -1,27 +1,39 @@
-"""Vyom AI SQLite database layer (Member 4)."""
+"""Vyom AI SQLite database layer & persistence adapters (Member 4)."""
 
-from .database import DEFAULT_DB_PATH, get_connection, get_db_path, init_db
+from .adapters import (
+    SQLiteConceptGraphStore,
+    SQLiteUserStore,
+    SQLiteWorkspaceAdapter,
+)
 from .crud import (
     add_concept_edge,
     create_material,
+    create_user,
     create_workspace,
     delete_workspace,
+    ensure_workspace,
     get_concept,
     get_graph_payload,
     get_material,
     get_prerequisite_ids,
+    get_user_by_email,
+    get_user_by_id,
     get_weak_concepts,
     get_workspace,
     list_attempts,
     list_concept_edges,
     list_concepts,
     list_materials,
+    list_users,
     list_workspaces,
+    load_graph_snapshot,
     record_attempt,
+    save_graph_snapshot,
     update_concept_mastery,
     update_workspace_mode,
     upsert_concept,
 )
+from .database import DEFAULT_DB_PATH, get_connection, get_db_path, init_db
 from .seed import seed_all, seed_sample_workspace
 
 __all__ = [
@@ -29,7 +41,15 @@ __all__ = [
     "get_db_path",
     "get_connection",
     "init_db",
+    "SQLiteUserStore",
+    "SQLiteConceptGraphStore",
+    "SQLiteWorkspaceAdapter",
+    "create_user",
+    "get_user_by_email",
+    "get_user_by_id",
+    "list_users",
     "create_workspace",
+    "ensure_workspace",
     "get_workspace",
     "list_workspaces",
     "update_workspace_mode",
@@ -43,6 +63,8 @@ __all__ = [
     "update_concept_mastery",
     "add_concept_edge",
     "list_concept_edges",
+    "save_graph_snapshot",
+    "load_graph_snapshot",
     "get_prerequisite_ids",
     "get_graph_payload",
     "record_attempt",
