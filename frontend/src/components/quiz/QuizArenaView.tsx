@@ -35,6 +35,7 @@ interface QuizArenaViewProps {
   initialConceptId?: string;
   initialTrace: AgentReasoningEvent[];
   onMockStatusChange: (isMock: boolean) => void;
+  onAnswerSubmitted?: (isMock: boolean) => void;
 }
 
 const DIFFICULTY_BADGE: Record<
@@ -51,6 +52,7 @@ export function QuizArenaView({
   initialConceptId,
   initialTrace,
   onMockStatusChange,
+  onAnswerSubmitted,
 }: QuizArenaViewProps) {
   const [mode, setMode] = useState<QuizMode>("mcq");
   const [questionIndex, setQuestionIndex] = useState<number>(0);
@@ -144,6 +146,7 @@ export function QuizArenaView({
       setSubmission(res.data);
       setIsMockMode(res.isMockFallback);
       onMockStatusChange(res.isMockFallback);
+      onAnswerSubmitted?.(res.isMockFallback);
 
       if (res.data.reasoning_trace?.length) {
         setTraceEvents((prev) => [...res.data.reasoning_trace, ...prev].slice(0, 14));

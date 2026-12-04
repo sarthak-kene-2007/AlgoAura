@@ -17,7 +17,7 @@ def get_workspace_revision_plan(
     services: AiEngineServices = Depends(get_ai_services),
 ) -> RevisionPlanResponse:
     """Return prioritized weak concepts, missing prerequisites, and grounded study guides."""
-    if workspace_id not in services.graph_manager._graphs:
+    if not services.graph_manager.has_graph(workspace_id):
         chunks = services.vector_store.get_workspace_chunks(workspace_id, limit=100)
         if chunks:
             services.graph_manager.update_from_chunks(workspace_id, chunks)
@@ -26,4 +26,5 @@ def get_workspace_revision_plan(
         workspace_id=workspace_id,
         mastery_provider=services.graph_manager,
         retriever=services.vector_store,
+        workspace_provider=services.workspace_adapter,
     )

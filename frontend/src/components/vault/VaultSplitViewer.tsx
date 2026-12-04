@@ -22,7 +22,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { uploadNoteToWorkspace } from "@/lib/workspaceClient";
 import { cn } from "@/lib/utils";
-import type { Citation, VaultNoteDocument } from "@/types/vyom";
+import type { Citation, SourceType, VaultNoteDocument } from "@/types/vyom";
+
+function inferUploadSourceType(filename: string): SourceType {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".pdf")) return "textbook";
+  if (lower.endsWith(".pptx")) return "slides";
+  if (lower.endsWith(".txt") || lower.endsWith(".md")) return "typed_notes";
+  return "handwritten_notes";
+}
 
 interface VaultSplitViewerProps {
   workspaceId: string;
@@ -98,10 +106,11 @@ export function VaultSplitViewer({
 
     setUploading(true);
     try {
+      const detectedSourceType = inferUploadSourceType(file.name);
       const result = await uploadNoteToWorkspace(
         workspaceId,
         file,
-        "handwritten_notes",
+        detectedSourceType,
         previewUrl
       );
       onNoteAdded(result.data, result.isMockFallback);
@@ -143,7 +152,7 @@ export function VaultSplitViewer({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,.pdf,.txt,.md"
+            accept="image/*,.pdf,.pptx,.txt,.md"
             className="hidden"
             onChange={handleFileChange}
           />
@@ -219,7 +228,7 @@ export function VaultSplitViewer({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,.pdf,.txt,.md"
+            accept="image/*,.pdf,.pptx,.txt,.md"
             className="hidden"
             onChange={handleFileChange}
           />
@@ -317,16 +326,26 @@ export function VaultSplitViewer({
           <CardContent className="flex-1 p-4 sm:p-5">
             <div className="relative h-[430px] sm:h-[540px] w-full overflow-auto rounded-2xl border border-[#E7DCFF] bg-[#FFF9F3] p-4">
               <div className="flex min-h-full items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={activeNote.image_url}
-                  alt={`Original handwritten note: ${activeNote.filename}`}
-                  style={{
-                    transform: `scale(${zoom})`,
-                    transformOrigin: "center top",
-                  }}
-                  className="max-w-full rounded-xl border border-[#E7DCFF]/80 bg-white shadow-md transition-transform duration-200"
-                />
+                {activeNote.image_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={activeNote.image_url}
+                    alt={`Original handwritten note: ${activeNote.filename}`}
+                    style={{
+                      transform: `scale(${zoom})`,
+                      transformOrigin: "center top",
+                    }}
+                    className="max-w-full rounded-xl border border-[#E7DCFF]/80 bg-white shadow-md transition-transform duration-200"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-2 p-8 text-center text-xs text-[#10152F]/60">
+                    <FileText className="h-10 w-10 text-[#5527C8]/60" />
+                    <span className="font-semibold text-[#10152F]">
+                      {activeNote.filename}
+                    </span>
+                    <span>Document preview unavailable; extracted text shown on right.</span>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
@@ -369,7 +388,7 @@ export function VaultSplitViewer({
                 </div>
               ) : showRawOcr ? (
                 <pre className="max-h-60 overflow-auto rounded-xl border border-[#E7DCFF] bg-[#FFF9F3] p-4 font-mono text-xs leading-relaxed text-[#10152F] whitespace-pre-wrap">
-                  {activeNote.ocr_result.raw_text}
+                  {activeNote.ocr_result.raw_text || activeNote.extracted_text}
                 </pre>
               ) : (
                 <div className="max-h-64 overflow-auto rounded-xl border border-[#E7DCFF]/70 bg-[#FFF9F3]/70 p-4 text-sm">

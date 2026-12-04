@@ -238,30 +238,3 @@ def submit_quiz_answer(
         except Exception:
             pass
     return result
-
-
-@router.get("/{workspace_id}/revision-plan")
-def get_workspace_revision_plan(
-    workspace_id: str,
-    services: AiEngineServices = Depends(get_ai_services),
-) -> Any:
-    """Generate a prioritized Revision Radar plan using Member 2's service + SQLite mode."""
-    try:
-        from ocr_auditor import handle_revision_plan
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Member 2 revision radar dependencies unavailable: {exc}",
-        ) from exc
-
-    if not services.graph_manager.has_graph(workspace_id):
-        chunks = services.vector_store.get_workspace_chunks(workspace_id, limit=100)
-        if chunks:
-            services.graph_manager.update_from_chunks(workspace_id, chunks)
-
-    return handle_revision_plan(
-        workspace_id=workspace_id,
-        mastery_provider=services.graph_manager,
-        retriever=services.vector_store,
-        workspace_provider=services.workspace_adapter,
-    )

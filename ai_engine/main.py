@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+load_dotenv(override=False)
 
 from ai_engine.auth import auth_router
 from ai_engine.router import router as member1_router

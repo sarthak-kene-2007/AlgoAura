@@ -36,10 +36,25 @@ class OCRConfig:
 
 
 def _ensure_tesseract_binary() -> None:
-    """Locate the Tesseract CLI binary across common macOS/Linux paths."""
+    """Locate the Tesseract CLI binary across PATH, env override, and OS-specific install paths."""
+    env_cmd = os.getenv("TESSERACT_CMD", "").strip()
+    if env_cmd and os.path.isfile(env_cmd):
+        pytesseract.pytesseract.tesseract_cmd = env_cmd
+        return
     if shutil.which("tesseract"):
         return
-    for candidate in ("/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract"):
+    candidates = [
+        "/opt/homebrew/bin/tesseract",
+        "/usr/local/bin/tesseract",
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+        r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+    ]
+    local_app_data = os.getenv("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        candidates.append(
+            os.path.join(local_app_data, "Programs", "Tesseract-OCR", "tesseract.exe")
+        )
+    for candidate in candidates:
         if os.path.isfile(candidate):
             pytesseract.pytesseract.tesseract_cmd = candidate
             return

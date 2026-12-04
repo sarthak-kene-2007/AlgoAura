@@ -108,6 +108,16 @@ export default function VyomWorkspacePage() {
   ) => {
     setVaultNotes((prev) => [note, ...prev]);
     setIsMockMode(mockFallback);
+    if (!mockFallback) {
+      void loadGraph();
+    }
+  };
+
+  const handleTabChange = (tab: AppTab) => {
+    setActiveTab(tab);
+    if (tab === "graph") {
+      void loadGraph();
+    }
   };
 
   const handlePracticeConcept = (conceptId: string) => {
@@ -136,7 +146,7 @@ export default function VyomWorkspacePage() {
   return (
     <AppShell
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handleTabChange}
       isMockMode={isMockMode}
       userSession={sessionState}
       onSignOut={handleSignOut}
@@ -168,6 +178,9 @@ export default function VyomWorkspacePage() {
           initialConceptId={quizFocusConceptId}
           initialTrace={MOCK_INITIAL_TRACE}
           onMockStatusChange={setIsMockMode}
+          onAnswerSubmitted={(mockFallback) => {
+            if (!mockFallback) void loadGraph();
+          }}
         />
       )}
     </AppShell>

@@ -105,25 +105,31 @@ export function WorkspaceProvider({
   // Restore last active workspace & mode across page reloads
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          workspaceId?: string;
-          mode?: WorkspaceMode;
-        };
-        if (parsed.mode === "stem" || parsed.mode === "ielts") {
-          setModeState(parsed.mode);
+    let active = true;
+
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            workspaceId?: string;
+            mode?: WorkspaceMode;
+          };
+          if (parsed.mode === "stem" || parsed.mode === "ielts") {
+            setModeState(parsed.mode);
+          }
+          if (parsed.workspaceId && parsed.workspaceId.trim()) {
+            setWorkspaceIdState(parsed.workspaceId.trim());
+          }
         }
-        if (parsed.workspaceId && parsed.workspaceId.trim()) {
-          setWorkspaceIdState(parsed.workspaceId.trim());
-        }
+      } catch {
+        // Ignore invalid localStorage payload
       }
-    } catch {
-      // Ignore invalid localStorage payload
-    }
+    });
 
     vyomApi.listWorkspaces().then((items) => {
+      if (!active) return;
       if (items.length > 0) {
         setAvailableWorkspaces((prev) => {
           const seen = new Set(items.map((w) => w.id));
@@ -135,6 +141,10 @@ export function WorkspaceProvider({
         });
       }
     });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const triggerRefresh = useCallback(() => {

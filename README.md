@@ -1,5 +1,37 @@
-# AlgoAura 
-vrunda
+# AlgoAura — VYOM AI
+
+**VYOM AI** (*Think. Create. Achieve.*) is an adaptive AI learning assistant featuring a Split-Screen OCR Handwritten Note Vault, Interactive Prerequisite Knowledge Graph, Adaptive Quiz & Feynman Arena, and Forgetting-Curve Revision Radar.
+
+## Quick Start (Run Whole Website)
+
+### 1. Environment Setup
+```powershell
+Copy-Item .env.example .env
+Copy-Item .env.example frontend\.env.local
+```
+Optional: add `GEMINI_API_KEY=...` to `.env` to enable Gemini LLM quiz/graph/OCR Vision features (everything runs deterministically offline when unset).
+
+### 2. Backend Setup (Python + FastAPI + SQLite)
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-member1.txt -r requirements-member2.txt
+python -m backend.db.database
+python -m backend.db.seed
+uvicorn ai_engine.main:app --reload --port 8000
+```
+> **Note:** For local handwritten image OCR without `GEMINI_API_KEY`, install [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) (Windows) or `brew install tesseract` (macOS).
+
+### 3. Frontend Setup (Next.js)
+In a second terminal:
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Open **http://localhost:3000** in your browser. Use **Continue with Demo Mode** (or register/sign in) and click **Load Sample Workspace** in the header.
+
+---
 
 ## Member 4 setup (Vyom AI)
 

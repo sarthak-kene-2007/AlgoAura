@@ -81,8 +81,12 @@ export default function LoginPage() {
         name: mode === "signup" ? name.trim() : undefined,
       });
       router.push("/");
-    } catch {
-      setError("Unable to sign in right now. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to sign in right now. Please try again."
+      );
     } finally {
       setLoading(false);
     }
