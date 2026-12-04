@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full bg-[#FFF9F3] text-[#10152F] font-sans selection:bg-[#E7DCFF] selection:text-[#10152F]">
-        {children}
+        <WorkspaceProvider>{children}</WorkspaceProvider>
       </body>
     </html>
   );

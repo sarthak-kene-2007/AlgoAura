@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { useWorkspace } from "../../context/WorkspaceContext";
-import { WorkspaceMode } from "../../lib/api";
+import { useWorkspace } from "@/context/WorkspaceContext";
+import type { WorkspaceMode } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export interface ModeToggleProps {
   /** Optional callback notified whenever the user switches Academic/STEM vs IELTS Prep. */
@@ -19,11 +20,11 @@ const IELTS_CRITERIA = [
 ];
 
 /**
- * Standalone STEM / IELTS preset toggle backed by WorkspaceContext (`useWorkspace`).
+ * STEM / IELTS preset toggle backed by WorkspaceContext (`useWorkspace`).
  */
 export function ModeToggle({
   onModeChange,
-  showCriteriaHint = true,
+  showCriteriaHint = false,
   className = "",
 }: ModeToggleProps) {
   const { mode, setMode } = useWorkspace();
@@ -35,21 +36,22 @@ export function ModeToggle({
   }
 
   return (
-    <div className={`inline-flex flex-col gap-1.5 ${className}`}>
+    <div className={cn("inline-flex flex-col gap-1", className)}>
       <div
         role="group"
         aria-label="Vyom AI learning mode preset"
-        className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800"
+        className="inline-flex items-center rounded-2xl border border-[#E7DCFF] bg-white p-1 shadow-xs"
       >
         <button
           type="button"
           onClick={() => selectMode("stem")}
           aria-pressed={mode === "stem"}
-          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+          className={cn(
+            "rounded-xl px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
             mode === "stem"
-              ? "bg-white text-indigo-700 shadow-sm dark:bg-slate-900 dark:text-indigo-300"
-              : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-          }`}
+              ? "bg-[#5527C8] text-white shadow-xs"
+              : "text-[#10152F]/65 hover:bg-[#F3EEFF] hover:text-[#5527C8]"
+          )}
         >
           Academic / STEM
         </button>
@@ -57,19 +59,20 @@ export function ModeToggle({
           type="button"
           onClick={() => selectMode("ielts")}
           aria-pressed={mode === "ielts"}
-          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+          className={cn(
+            "rounded-xl px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
             mode === "ielts"
-              ? "bg-white text-indigo-700 shadow-sm dark:bg-slate-900 dark:text-indigo-300"
-              : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-          }`}
+              ? "bg-[#FF781F] text-white shadow-xs"
+              : "text-[#10152F]/65 hover:bg-[#FFF3E8] hover:text-[#C8530A]"
+          )}
         >
           IELTS Prep
         </button>
       </div>
 
       {showCriteriaHint && mode === "ielts" ? (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          Mapped criteria: {IELTS_CRITERIA.join(" · ")}
+        <p className="text-[11px] text-[#10152F]/65">
+          Criteria: {IELTS_CRITERIA.join(" · ")}
         </p>
       ) : null}
     </div>

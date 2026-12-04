@@ -1,8 +1,8 @@
 /**
- * Typed API client for Vyom AI's 5 locked backend endpoints + sample workspace loader.
+ * Typed API client for Vyom AI's 5 locked backend endpoints + workspace persistence controls.
  *
- * - Base URL comes from NEXT_PUBLIC_API_URL (default: http://localhost:8000).
- * - Set NEXT_PUBLIC_USE_MOCKS=true to return local JSON from frontend/mocks/*.json.
+ * - Base URL comes from NEXT_PUBLIC_API_URL or NEXT_PUBLIC_API_BASE_URL (default: http://localhost:8000).
+ * - Set NEXT_PUBLIC_USE_MOCKS=true to return local JSON from frontend/src/mocks/*.json.
  * - Automatically falls back to mode-appropriate mock JSON if a backend request fails.
  */
 
@@ -18,6 +18,12 @@ import ieltsQuizNextMock from "../mocks/ielts_quiz_next.json";
 import ieltsQuizSubmitMock from "../mocks/ielts_quiz_submit.json";
 import ieltsRevisionPlanMock from "../mocks/ielts_revision_plan.json";
 import ieltsUploadMock from "../mocks/ielts_upload.json";
+
+import type {
+  Citation,
+  KnowledgeGraphResponse,
+  MasteryStatus,
+} from "../types/vyom";
 
 export type WorkspaceMode = "stem" | "ielts";
 export type ConceptStatus = "GAP" | "DEVELOPING" | "MASTERED";
@@ -158,7 +164,7 @@ export interface RevisionPlanResponse {
 }
 
 // ---------------------------------------------------------------------------
-// Sample Workspace Loader (POST /api/workspace/sample/load)
+// Sample Workspace & Mode Persistence Responses
 // ---------------------------------------------------------------------------
 export interface SampleWorkspaceResponse {
   workspace_id: string;
@@ -169,6 +175,13 @@ export interface SampleWorkspaceResponse {
   materials_count: number;
   available_workspaces: Record<WorkspaceMode, string>;
   from_mock?: boolean;
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  mode: WorkspaceMode;
+  created_at: string;
 }
 
 export class ApiError extends Error {
@@ -184,16 +197,88 @@ export class ApiError extends Error {
 }
 
 const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://localhost:8000"
 ).replace(/\/$/, "");
 
 export function isMocksEnabled(): boolean {
   return process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 }
 
-function inferMode(workspaceId: string, explicitMode?: WorkspaceMode): WorkspaceMode {
+function inferMode(
+  workspaceId: string,
+  explicitMode?: WorkspaceMode
+): WorkspaceMode {
   if (explicitMode) return explicitMode;
   return workspaceId.toLowerCase().includes("ielts") ? "ielts" : "stem";
+}
+
+function normalizeStatus(raw: string): MasteryStatus {
+  const low = raw.toLowerCase();
+  if (low === "mastered") return "mastered";
+  if (low === "developing") return "developing";
+  return "gap";
+}
+
+function toAppGraph(
+  workspaceId: string,
+  raw: GraphResponse | KnowledgeGraphResponse
+): KnowledgeGraphResponse {
+  const edges = (raw.edges || []).map((e, idx) => ({
+    id: "id" in e && e.id ? e.id : `e-${e.source}-${e.target}-${idx}`,
+    source: e.source,
+    target: e.target,
+    label: "label" in e ? e.label : "prerequisite",
+  }));
+
+  const nodes = (raw.nodes || []).map((node) => {
+    const prereqIds =
+      "prerequisite_ids" in node && Array.isArray(node.prerequisite_ids)
+        ? node.prerequisite_ids
+        : edges.filter((e) => e.target === node.id).map((e) => e.source);
+
+    const sourceRefs: Citation[] =
+      "source_references" in node && Array.isArray(node.source_references)
+        ? node.source_references
+        : ("sources" in node && Array.isArray(node.sources)
+            ? node.sources
+            : []
+          ).map((src) => ({
+            source_type: src.includes(".pptx")
+              ? "slides"
+              : src.includes(".jpg") || src.includes(".png")
+                ? "handwritten_notes"
+                : src.includes(".txt")
+                  ? "typed_notes"
+                  : "textbook",
+            filename: src,
+            page: 1,
+            snippet: `${node.label} — referenced in ${src}`,
+          }));
+
+    return {
+      id: node.id,
+      label: node.label,
+      status: normalizeStatus(String(node.status)),
+      mastery_score: Number(node.mastery_score ?? 0),
+      category: "category" in node ? node.category : "Core Concept",
+      prerequisite_ids: prereqIds,
+      source_references: sourceRefs,
+      learning_summary:
+        "learning_summary" in node && node.learning_summary
+          ? node.learning_summary
+          : `${node.label} mastery is ${Math.round(Number(node.mastery_score ?? 0) * 100)}%.`,
+      last_reviewed_at:
+        "last_reviewed_at" in node ? node.last_reviewed_at : null,
+    };
+  });
+
+  return {
+    workspace_id: workspaceId,
+    nodes,
+    edges,
+  };
 }
 
 async function requestWithFallback<T>(
@@ -251,12 +336,52 @@ export const vyomApi = {
     const resolvedMode = inferMode(workspaceId, mode);
     return requestWithFallback<GraphResponse>(
       `/api/workspace/${encodeURIComponent(workspaceId)}/graph`,
-      { method: "GET" },
+      { method: "GET", cache: "no-store" },
       () =>
         (resolvedMode === "ielts"
           ? ieltsGraphMock
           : stemGraphMock) as GraphResponse
     );
+  },
+
+  /**
+   * Fetch graph normalized for Member 3's React Flow KnowledgeGraphView, with mock indicator.
+   */
+  async fetchGraphForApp(
+    workspaceId: string,
+    mode?: WorkspaceMode
+  ): Promise<{ data: KnowledgeGraphResponse; isMockFallback: boolean }> {
+    const resolvedMode = inferMode(workspaceId, mode);
+    const mockRaw = (
+      resolvedMode === "ielts" ? ieltsGraphMock : stemGraphMock
+    ) as GraphResponse;
+
+    if (isMocksEnabled()) {
+      return {
+        data: toAppGraph(workspaceId, mockRaw),
+        isMockFallback: true,
+      };
+    }
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/workspace/${encodeURIComponent(workspaceId)}/graph`,
+        { method: "GET", cache: "no-store" }
+      );
+      if (!res.ok) {
+        throw new ApiError(res.status, res.statusText);
+      }
+      const json = (await res.json()) as KnowledgeGraphResponse | GraphResponse;
+      return {
+        data: toAppGraph(workspaceId, json),
+        isMockFallback: false,
+      };
+    } catch {
+      return {
+        data: toAppGraph(workspaceId, mockRaw),
+        isMockFallback: true,
+      };
+    }
   },
 
   /**
@@ -320,7 +445,7 @@ export const vyomApi = {
     const resolvedMode = inferMode(workspaceId, mode);
     return requestWithFallback<RevisionPlanResponse>(
       `/api/workspace/${encodeURIComponent(workspaceId)}/revision-plan`,
-      { method: "GET" },
+      { method: "GET", cache: "no-store" },
       () =>
         (resolvedMode === "ielts"
           ? ieltsRevisionPlanMock
@@ -356,11 +481,14 @@ export const vyomApi = {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/workspace/sample/load`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode }),
-      });
+      const response = await fetch(
+        `${API_BASE_URL}/api/workspace/sample/load`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        }
+      );
       if (!response.ok) {
         const errorText = await response.text().catch(() => response.statusText);
         throw new ApiError(response.status, errorText || "Failed to load sample");
@@ -373,6 +501,62 @@ export const vyomApi = {
         error
       );
       return buildMockSample();
+    }
+  },
+
+  /**
+   * Persist STEM / IELTS mode on the workspace in SQLite when backend is online.
+   */
+  async setWorkspaceMode(
+    workspaceId: string,
+    mode: WorkspaceMode
+  ): Promise<WorkspaceSummary | null> {
+    if (isMocksEnabled()) return null;
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/workspace/${encodeURIComponent(workspaceId)}/mode`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        }
+      );
+      if (!response.ok) return null;
+      return (await response.json()) as WorkspaceSummary;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * List persisted workspaces from SQLite (falls back to default presets offline).
+   */
+  async listWorkspaces(): Promise<WorkspaceSummary[]> {
+    const defaults: WorkspaceSummary[] = [
+      {
+        id: "ws-alex-stem",
+        name: "Alex — ML Backpropagation & Gradient Descent",
+        mode: "stem",
+        created_at: "",
+      },
+      {
+        id: "ws-alex-ielts",
+        name: "Alex — IELTS Academic Writing Task 2",
+        mode: "ielts",
+        created_at: "",
+      },
+    ];
+    if (isMocksEnabled()) return defaults;
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/workspace/list`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!response.ok) return defaults;
+      const items = (await response.json()) as WorkspaceSummary[];
+      return items.length > 0 ? items : defaults;
+    } catch {
+      return defaults;
     }
   },
 };

@@ -12,6 +12,11 @@ import {
   UserCircle2,
 } from "lucide-react";
 import { VyomLogo } from "@/components/brand/VyomLogo";
+import {
+  LoadSampleButton,
+  ModeToggle,
+  WorkspaceSwitcher,
+} from "@/components/member4";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -367,6 +372,17 @@ export function AppShell({
               <div className="hidden xl:flex items-center gap-2 rounded-xl border border-[#FFD5B5] bg-[#FFF3E8] px-3 py-1.5 text-xs font-semibold text-[#C8530A]">
                 <span>Think. Create. Achieve.</span>
               </div>
+            </div>
+          </div>
+
+          {/* Member 4 Workspace Controls Header Bar (Workspace Switcher, STEM/IELTS Toggle, Load Sample) */}
+          <div className="border-t border-[#E7DCFF]/60 bg-white/70 px-4 py-2 sm:px-6 lg:px-8">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <WorkspaceSwitcher />
+                <ModeToggle />
+              </div>
+              <LoadSampleButton />
             </div>
           </div>
 
