@@ -27,6 +27,7 @@ from ai_engine.schemas import (
     IngestedChunk,
     MasteryState,
     MistakeType,
+    SourceCitation,
     coerce_ingested_chunk,
 )
 
@@ -181,7 +182,12 @@ class ConceptGraphManager:
             concepts, edges = self._extract_concepts_deterministic(normalized_chunks)
 
         concepts, edges = self._normalize_to_8_12_connected(concepts, edges, combined_text)
-        graph = self._build_dag_from_spec(concepts, edges, previous_nodes=previous_nodes)
+        graph = self._build_dag_from_spec(
+            concepts,
+            edges,
+            previous_nodes=previous_nodes,
+            chunks=normalized_chunks,
+        )
         self._graphs[workspace_id] = graph
         return [str(graph.nodes[n]["label"]) for n in nx.topological_sort(graph)]
 
@@ -211,7 +217,36 @@ class ConceptGraphManager:
             )
         return records
 
-    def get_graph_response(self, workspace_id: str) -> GraphResponse:
+    def _node_to_schema(self, graph: nx.DiGraph, node_id: str) -> ConceptNode:
+        data = graph.nodes[node_id]
+        state: MasteryState = data["state"]
+        desc = str(data.get("description", ""))
+        raw_refs = data.get("source_references") or []
+        source_refs = [
+            r if isinstance(r, SourceCitation) else SourceCitation.model_validate(r)
+            for r in raw_refs
+        ]
+        return ConceptNode(
+            id=node_id,
+            concept_id=node_id,
+            label=str(data["label"]),
+            status=state.value.lower(),  # "gap" | "developing" | "mastered"
+            state=state,
+            mastery_score=round(float(data["mastery_score"]), 4),
+            category=str(data.get("category") or "Core Concept"),
+            prerequisite_ids=list(graph.predecessors(node_id)),
+            dependent_ids=list(graph.successors(node_id)),
+            source_references=source_refs,
+            learning_summary=str(data.get("learning_summary") or desc),
+            description=desc,
+            last_reviewed_at=data.get("last_reviewed_at"),
+            attempts_count=int(data.get("attempts_count", 0)),
+            correct_count=int(data.get("correct_count", 0)),
+        )
+
+    def get_graph_response(
+        self, workspace_id: str, vector_store: Any | None = None
+    ) -> GraphResponse:
         """Build the GraphResponse for GET /api/workspace/{id}/graph."""
         graph = self.get_or_create_graph(workspace_id)
         nodes: list[ConceptNode] = []
@@ -222,25 +257,37 @@ class ConceptGraphManager:
         }
         for node_id in nx.topological_sort(graph):
             data = graph.nodes[node_id]
-            state: MasteryState = data["state"]
-            summary[state.value] += 1
-            nodes.append(
-                ConceptNode(
-                    concept_id=node_id,
-                    label=str(data["label"]),
-                    description=str(data.get("description", "")),
-                    mastery_score=round(float(data["mastery_score"]), 4),
-                    state=state,
-                    prerequisite_ids=list(graph.predecessors(node_id)),
-                    dependent_ids=list(graph.successors(node_id)),
-                    last_reviewed_at=data.get("last_reviewed_at"),
-                    attempts_count=int(data.get("attempts_count", 0)),
-                    correct_count=int(data.get("correct_count", 0)),
+            if vector_store is not None and not data.get("source_references"):
+                matched = vector_store.query_reference_chunks(
+                    workspace_id=workspace_id,
+                    query_text=f"{data['label']} {data.get('description', '')}",
+                    top_k=2,
                 )
-            )
+                if matched:
+                    data["source_references"] = [
+                        SourceCitation(
+                            chunk_id=c.chunk_id,
+                            source_type=c.source_type.value
+                            if hasattr(c.source_type, "value")
+                            else str(c.source_type),
+                            filename=c.filename,
+                            page=c.page,
+                            snippet=re.sub(r"\s+", " ", c.text.strip())[:200],
+                        ).model_dump()
+                        for c in matched
+                    ]
+            node = self._node_to_schema(graph, node_id)
+            summary[node.state.value] += 1
+            nodes.append(node)
 
         edges = [
-            ConceptEdge(source=u, target=v, relation="prerequisite")
+            ConceptEdge(
+                id=f"e-{u}-{v}",
+                source=u,
+                target=v,
+                label="prerequisite",
+                relation="prerequisite",
+            )
             for u, v in graph.edges()
         ]
         return GraphResponse(
@@ -257,19 +304,7 @@ class ConceptGraphManager:
         graph = self.get_or_create_graph(workspace_id)
         if concept_id not in graph:
             raise KeyError(f"Concept '{concept_id}' not found in workspace '{workspace_id}'")
-        data = graph.nodes[concept_id]
-        return ConceptNode(
-            concept_id=concept_id,
-            label=str(data["label"]),
-            description=str(data.get("description", "")),
-            mastery_score=round(float(data["mastery_score"]), 4),
-            state=data["state"],
-            prerequisite_ids=list(graph.predecessors(concept_id)),
-            dependent_ids=list(graph.successors(concept_id)),
-            last_reviewed_at=data.get("last_reviewed_at"),
-            attempts_count=int(data.get("attempts_count", 0)),
-            correct_count=int(data.get("correct_count", 0)),
-        )
+        return self._node_to_schema(graph, concept_id)
 
     def select_next_concept(self, workspace_id: str) -> tuple[ConceptNode, str]:
         """Select the highest-priority concept to quiz next based on mastery and prerequisites."""
@@ -536,25 +571,62 @@ class ConceptGraphManager:
         return deduped, clean_edges
 
     @staticmethod
+    def _match_chunk_citations(
+        label: str, chunks: list[IngestedChunk] | None
+    ) -> list[dict[str, Any]]:
+        if not chunks:
+            return []
+        tokens = [t for t in re.findall(r"[a-z0-9]{3,}", label.lower()) if t not in _STOPWORDS]
+        scored: list[tuple[int, IngestedChunk]] = []
+        for chunk in chunks:
+            low = chunk.text.lower()
+            hits = sum(1 for tok in tokens if tok in low)
+            if hits > 0:
+                scored.append((hits, chunk))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        chosen = [c for _, c in scored[:2]] if scored else chunks[:1]
+        return [
+            SourceCitation(
+                chunk_id=c.chunk_id,
+                source_type=c.source_type.value
+                if hasattr(c.source_type, "value")
+                else str(c.source_type),
+                filename=c.filename,
+                page=c.page,
+                snippet=re.sub(r"\s+", " ", c.text.strip())[:200],
+            ).model_dump()
+            for c in chosen
+        ]
+
+    @staticmethod
     def _build_dag_from_spec(
         concepts: list[dict[str, str]],
         edges: list[dict[str, str]],
         previous_nodes: dict[str, dict[str, Any]] | None = None,
+        chunks: list[IngestedChunk] | None = None,
     ) -> nx.DiGraph:
         """Build a guaranteed-acyclic, weakly-connected NetworkX DiGraph."""
         graph = nx.DiGraph()
         prev = previous_nodes or {}
 
         ordered_ids: list[str] = []
-        for item in concepts:
+        for idx, item in enumerate(concepts):
             cid = item["concept_id"]
             ordered_ids.append(cid)
             old = prev.get(cid, {})
             mastery_score = float(old.get("mastery_score", 0.0))
+            desc = item.get("description", "")
+            citations = old.get("source_references") or ConceptGraphManager._match_chunk_citations(
+                item["label"], chunks
+            )
+            category = "Foundations" if idx < 3 else ("Synthesis" if idx >= len(concepts) - 2 else "Core Concept")
             graph.add_node(
                 cid,
                 label=item["label"],
-                description=item.get("description", ""),
+                description=desc,
+                learning_summary=desc,
+                category=old.get("category") or category,
+                source_references=citations,
                 mastery_score=mastery_score,
                 state=score_to_mastery_state(mastery_score),
                 last_reviewed_at=old.get("last_reviewed_at"),

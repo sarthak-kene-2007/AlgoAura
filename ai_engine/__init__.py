@@ -1,6 +1,12 @@
 """Member 1 (AI & LangGraph Lead) package for VYOM AI."""
 
-from ai_engine.agents import AgentLLMClient, GeminiAgentLLMClient, VyomAgentOrchestrator
+from ai_engine.agents import (
+    AgentLLMClient,
+    GeminiAgentLLMClient,
+    StoredQuizItem,
+    VyomAgentOrchestrator,
+)
+from ai_engine.auth import AuthService, auth_router, get_auth_service
 from ai_engine.concept_graph import (
     ConceptGraphManager,
     GeminiGraphExtractorLLMClient,
@@ -9,6 +15,12 @@ from ai_engine.concept_graph import (
 )
 from ai_engine.router import AiEngineServices, create_ai_services, get_ai_services, router
 from ai_engine.schemas import (
+    AgentReasoningEvent,
+    AgentTraceEventType,
+    AuthLoginRequest,
+    AuthRegisterRequest,
+    AuthResponse,
+    AuthUser,
     ConceptEdge,
     ConceptNode,
     DiagnosticResult,
@@ -18,7 +30,7 @@ from ai_engine.schemas import (
     MistakeType,
     QuestionType,
     QuizNextRequest,
-    QuizNextResponse,
+    QuizOption,
     QuizQuestion,
     QuizSubmitRequest,
     QuizSubmitResponse,
@@ -30,8 +42,17 @@ from ai_engine.vector_store import ChromaVectorStore, LocalHashEmbeddingFunction
 
 __all__ = [
     "AgentLLMClient",
+    "AgentReasoningEvent",
+    "AgentTraceEventType",
     "AiEngineServices",
+    "AuthLoginRequest",
+    "AuthRegisterRequest",
+    "AuthResponse",
+    "AuthService",
+    "AuthUser",
     "ChromaVectorStore",
+    "auth_router",
+    "get_auth_service",
     "ConceptEdge",
     "ConceptGraphManager",
     "ConceptNode",
@@ -46,12 +67,13 @@ __all__ = [
     "MistakeType",
     "QuestionType",
     "QuizNextRequest",
-    "QuizNextResponse",
+    "QuizOption",
     "QuizQuestion",
     "QuizSubmitRequest",
     "QuizSubmitResponse",
     "RemediationExplanation",
     "SourceCitation",
+    "StoredQuizItem",
     "VyomAgentOrchestrator",
     "VyomAgentState",
     "create_ai_services",
