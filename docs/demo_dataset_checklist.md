@@ -33,7 +33,7 @@ Write on plain white unlined paper with a dark pen, photograph in bright even li
   - Include brief notes on Sigmoid saturation and Vanishing Gradients, plus a partial diagram of a 2-layer network (`x -> z1 -> a1 -> L`).
   - Keep a clean copy on Desktop so the Driver can drag-and-drop on stage in 2 seconds.
 
-## 3. Expected Handwritten Note Auditor Output (Verified Against `frontend/mocks/upload.json`)
+## 3. Expected Handwritten Note Auditor Output (Verified Against `frontend/src/mocks/upload.json`)
 When `alex_handwritten_backprop_notes.jpg` is uploaded to **Vyom AI**, confirm the Note Auditor produces:
 - [ ] **Extracted Preview:** Accurately transcribes `w_new = w_old + lr * (dL/dw)` and the Chain Rule line.
 - [ ] **1 Contradiction Flagged:**
