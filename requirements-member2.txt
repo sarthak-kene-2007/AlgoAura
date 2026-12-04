@@ -1,0 +1,12 @@
+# Member 2 (OCR & Auditor) Python dependencies only.
+# Shared FastAPI, ChromaDB, NetworkX, LangGraph, and SQLite packages are managed separately.
+
+pydantic>=2.7,<3.0
+pillow>=10.0
+opencv-python-headless>=4.9
+pytesseract>=0.3.10
+pymupdf>=1.24
+python-pptx>=0.6.23
+google-genai>=1.0
+python-dotenv>=1.0
+pytest>=8.0
