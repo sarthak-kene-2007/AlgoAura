@@ -54,6 +54,10 @@ def test_extracts_8_to_12_connected_dag_concepts() -> None:
     graph_resp = mgr.get_graph_response("ws-calc")
     assert graph_resp.is_dag is True
     assert 8 <= graph_resp.concept_count <= 12
+    assert graph_resp.nodes[0].id == graph_resp.nodes[0].concept_id
+    assert graph_resp.nodes[0].status in {"gap", "developing", "mastered"}
+    assert len(graph_resp.nodes[0].source_references) >= 1
+    assert graph_resp.edges[0].id.startswith("e-")
 
     nx_graph = mgr.get_or_create_graph("ws-calc")
     assert nx.is_directed_acyclic_graph(nx_graph)

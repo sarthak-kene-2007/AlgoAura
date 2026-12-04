@@ -35,7 +35,7 @@ def _setup_orchestrator() -> tuple[VyomAgentOrchestrator, ConceptGraphManager, s
 def test_quiz_generator_supports_mcq_feynman_and_all_difficulties() -> None:
     orch, mgr, ws_id = _setup_orchestrator()
     nodes = mgr.get_graph_response(ws_id).nodes
-    target_id = nodes[0].concept_id
+    target_id = nodes[0].id
 
     for difficulty in (Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD):
         mcq, _ = orch.generate_next_quiz(
@@ -44,11 +44,14 @@ def test_quiz_generator_supports_mcq_feynman_and_all_difficulties() -> None:
             question_type=QuestionType.MCQ,
             difficulty=difficulty,
         )
-        assert mcq.question_type == QuestionType.MCQ
+        assert mcq.mode == QuestionType.MCQ
+        assert mcq.concept_name == nodes[0].label
         assert mcq.difficulty == difficulty
-        assert len(mcq.options) == 4
-        assert mcq.correct_answer in mcq.options
-        assert len(mcq.citations) >= 1
+        assert mcq.hint
+        assert mcq.options is not None and len(mcq.options) == 4
+        assert [opt.id for opt in mcq.options] == ["A", "B", "C", "D"]
+        assert orch.get_correct_answer(mcq.question_id) in {"A", "B", "C", "D"}
+        assert mcq.source_reference is not None
 
         feynman, _ = orch.generate_next_quiz(
             workspace_id=ws_id,
@@ -56,56 +59,90 @@ def test_quiz_generator_supports_mcq_feynman_and_all_difficulties() -> None:
             question_type=QuestionType.FEYNMAN,
             difficulty=difficulty,
         )
-        assert feynman.question_type == QuestionType.FEYNMAN
+        assert feynman.mode == QuestionType.FEYNMAN
         assert feynman.difficulty == difficulty
-        assert feynman.options == []
+        assert feynman.options is None
 
 
-def test_diagnostic_and_remediation_agents_with_backtracking() -> None:
+def test_diagnostic_and_remediation_agents_with_backtracking_and_trace() -> None:
     orch, mgr, ws_id = _setup_orchestrator()
     nodes = mgr.get_graph_response(ws_id).nodes
-    # Pick a downstream concept that has upstream GAP prerequisites
     downstream = next(n for n in nodes if len(n.prerequisite_ids) > 0)
 
     question, _ = orch.generate_next_quiz(
         workspace_id=ws_id,
-        concept_id=downstream.concept_id,
+        concept_id=downstream.id,
         question_type=QuestionType.MCQ,
         difficulty=Difficulty.MEDIUM,
     )
 
-    # Incorrect answer on downstream concept with weak upstream prerequisites -> Missing Prerequisite + Backtrack + Remediation
-    diag, remediation, updated_node = orch.evaluate_submission(
+    resp = orch.evaluate_submission(
         workspace_id=ws_id,
         question_id=question.question_id,
-        concept_id=downstream.concept_id,
+        concept_id=downstream.id,
         student_answer="I don't know",
     )
-    assert diag.is_correct is False
-    assert diag.mistake_type == MistakeType.MISSING_PREREQUISITE
-    assert diag.backtrack_triggered is True
-    assert diag.recommended_concept_id is not None
-    assert len(diag.prerequisite_gaps) >= 1
-    assert remediation is not None
-    assert remediation.target_concept_id == diag.recommended_concept_id
-    assert len(remediation.citations) >= 1
-    assert updated_node.attempts_count == 1
+    assert resp.is_correct is False
+    assert 0 <= resp.score <= 100
+    assert resp.diagnostic.mistake_type == MistakeType.MISSING_PREREQUISITE
+    assert resp.diagnostic.backtrack_triggered is True
+    assert resp.diagnostic.recommended_concept_id is not None
+    assert len(resp.diagnostic.prerequisite_gaps) >= 1
+    assert resp.remediation is not None
+    assert resp.remediation.target_concept_id == resp.diagnostic.recommended_concept_id
+    assert resp.citation is not None
+    assert resp.updated_node.attempts_count == 1
 
-    # Correct answer on root concept increases mastery score
+    event_types = [ev.event_type for ev in resp.reasoning_trace]
+    assert "answer_evaluated" in event_types
+    assert "mistake_classified" in event_types
+    assert "missing_prerequisite_detected" in event_types
+    assert "backtracking_initiated" in event_types
+    assert "remediation_suggested" in event_types
+    assert "difficulty_adjusted" in event_types
+
+    # Correct MCQ submission by option ID ("A".."D") increases mastery
     root = nodes[0]
     root_q, _ = orch.generate_next_quiz(
         workspace_id=ws_id,
-        concept_id=root.concept_id,
+        concept_id=root.id,
         question_type=QuestionType.MCQ,
         difficulty=Difficulty.EASY,
     )
-    diag_ok, rem_ok, updated_root = orch.evaluate_submission(
+    correct_opt_id = orch.get_correct_answer(root_q.question_id)
+    ok_resp = orch.evaluate_submission(
         workspace_id=ws_id,
         question_id=root_q.question_id,
-        concept_id=root.concept_id,
-        student_answer=root_q.correct_answer,
+        concept_id=root.id,
+        student_answer=correct_opt_id,
     )
-    assert diag_ok.is_correct is True
-    assert diag_ok.mistake_type == MistakeType.NONE
-    assert rem_ok is None
-    assert updated_root.mastery_score > 0.0
+    assert ok_resp.is_correct is True
+    assert ok_resp.score == 100
+    assert ok_resp.diagnostic.mistake_type == MistakeType.NONE
+    assert ok_resp.remediation is None
+    assert ok_resp.updated_mastery_score is not None and ok_resp.updated_mastery_score > 0.0
+    assert [ev.event_type for ev in ok_resp.reasoning_trace] == [
+        "answer_evaluated",
+        "difficulty_adjusted",
+    ]
+
+
+def test_feynman_submission_returns_strengths_and_gaps() -> None:
+    orch, mgr, ws_id = _setup_orchestrator()
+    root = mgr.get_graph_response(ws_id).nodes[0]
+    feynman_q, _ = orch.generate_next_quiz(
+        workspace_id=ws_id,
+        concept_id=root.id,
+        question_type=QuestionType.FEYNMAN,
+        difficulty=Difficulty.MEDIUM,
+    )
+    resp = orch.evaluate_submission(
+        workspace_id=ws_id,
+        question_id=feynman_q.question_id,
+        concept_id=root.id,
+        question_type=QuestionType.FEYNMAN,
+        student_answer="Limits describe function values near a point.",
+    )
+    assert resp.feynman_strengths is not None
+    assert resp.feynman_gaps is not None
+    assert len(resp.reasoning_trace) >= 2

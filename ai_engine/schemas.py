@@ -1,4 +1,8 @@
-"""Pydantic schemas and enums for Member 1 (VYOM AI – AI & LangGraph Lead)."""
+"""Pydantic schemas and enums for Member 1 (VYOM AI – AI & LangGraph Lead).
+
+Aligned with both Member 1's LangGraph/NetworkX/ChromaDB architecture and
+Member 3's frontend TypeScript contracts (`frontend/src/types/vyom.ts`).
+"""
 
 from datetime import datetime
 from enum import Enum
@@ -63,6 +67,9 @@ class MasteryState(str, Enum):
     MASTERED = "MASTERED"
 
 
+MasteryStatusLiteral = Literal["gap", "developing", "mastered"]
+
+
 class Difficulty(str, Enum):
     """Supported difficulty levels for generated questions."""
 
@@ -87,16 +94,41 @@ class MistakeType(str, Enum):
     CARELESS_SLIP = "Careless Slip"
 
 
+AgentTraceEventType = Literal[
+    "answer_evaluated",
+    "mistake_classified",
+    "missing_prerequisite_detected",
+    "backtracking_initiated",
+    "remediation_suggested",
+    "difficulty_adjusted",
+]
+
+
+class SourceCitation(BaseModel):
+    """Grounded citation pointing back to indexed study material in ChromaDB."""
+
+    source_type: str = "textbook"
+    filename: str = "reference_material"
+    page: int = Field(default=1, ge=1)
+    snippet: str = ""
+    chunk_id: str = ""
+
+
 class ConceptNode(BaseModel):
     """A single concept vertex in the workspace's NetworkX DAG."""
 
+    id: str
     concept_id: str
     label: str
-    description: str = ""
-    mastery_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    status: MasteryStatusLiteral = "gap"
     state: MasteryState = MasteryState.GAP
+    mastery_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    category: str = "Core Concept"
     prerequisite_ids: list[str] = Field(default_factory=list)
     dependent_ids: list[str] = Field(default_factory=list)
+    source_references: list[SourceCitation] = Field(default_factory=list)
+    learning_summary: str = ""
+    description: str = ""
     last_reviewed_at: datetime | None = None
     attempts_count: int = Field(default=0, ge=0)
     correct_count: int = Field(default=0, ge=0)
@@ -105,8 +137,10 @@ class ConceptNode(BaseModel):
 class ConceptEdge(BaseModel):
     """Directed prerequisite edge: `source` (prerequisite) -> `target` (concept)."""
 
+    id: str
     source: str
     target: str
+    label: str = "prerequisite"
     relation: str = "prerequisite"
 
 
@@ -123,56 +157,54 @@ class GraphResponse(BaseModel):
     )
 
 
-class SourceCitation(BaseModel):
-    """Grounded citation pointing back to indexed study material in ChromaDB."""
+class QuizOption(BaseModel):
+    """Structured MCQ option expected by Member 3's Quiz Arena UI."""
 
-    chunk_id: str = ""
-    source_type: str = "textbook"
-    filename: str = "reference_material"
-    page: int = Field(default=1, ge=1)
-    snippet: str = ""
+    id: str
+    label: str
+    text: str
 
 
 class QuizQuestion(BaseModel):
-    """Generated MCQ or Feynman-style question tied to a concept node."""
+    """Top-level response contract for POST /api/workspace/{id}/quiz/next."""
 
     question_id: str
-    workspace_id: str
+    mode: QuestionType
     concept_id: str
-    concept_label: str
-    question_type: QuestionType
+    concept_name: str
     difficulty: Difficulty
     prompt: str
-    options: list[str] = Field(
-        default_factory=list,
-        description="Four answer choices for MCQ; empty list for Feynman questions.",
+    hint: str | None = None
+    options: list[QuizOption] | None = Field(
+        default=None,
+        description="Four structured choices for MCQ; null/omitted for Feynman.",
     )
-    correct_answer: str = Field(
-        default="",
-        description="Expected answer or key rubric points used by Diagnostic Agent.",
-    )
-    rubric_keywords: list[str] = Field(default_factory=list)
-    prerequisite_ids: list[str] = Field(default_factory=list)
-    citations: list[SourceCitation] = Field(default_factory=list)
+    source_reference: SourceCitation | None = None
 
 
 class QuizNextRequest(BaseModel):
     """Request contract for POST /api/workspace/{id}/quiz/next."""
 
+    mode: QuestionType | None = Field(
+        default=None,
+        description="Frontend mode field ('mcq' or 'feynman').",
+    )
+    question_type: QuestionType | None = Field(
+        default=None,
+        description="Optional alias for mode.",
+    )
     concept_id: str | None = Field(
         default=None,
         description="Target concept ID. If omitted, selects the highest-priority concept.",
     )
-    question_type: QuestionType = QuestionType.MCQ
-    difficulty: Difficulty = Difficulty.MEDIUM
+    difficulty: Difficulty | None = Field(
+        default=None,
+        description="Optional difficulty override; adapts from mastery if omitted.",
+    )
 
-
-class QuizNextResponse(BaseModel):
-    """Response contract for POST /api/workspace/{id}/quiz/next."""
-
-    workspace_id: str
-    question: QuizQuestion
-    selected_reason: str = ""
+    @property
+    def resolved_mode(self) -> QuestionType:
+        return self.mode or self.question_type or QuestionType.MCQ
 
 
 class QuizSubmitRequest(BaseModel):
@@ -180,12 +212,40 @@ class QuizSubmitRequest(BaseModel):
 
     question_id: str
     concept_id: str
-    student_answer: str
+    mode: QuestionType | None = None
+    question_type: QuestionType | None = None
+    answer: str | None = None
+    student_answer: str | None = None
     question_prompt: str = ""
-    question_type: QuestionType = QuestionType.MCQ
-    difficulty: Difficulty = Difficulty.MEDIUM
+    difficulty: Difficulty | None = None
     correct_answer: str = ""
     rubric_keywords: list[str] = Field(default_factory=list)
+
+    @property
+    def resolved_mode(self) -> QuestionType:
+        return self.mode or self.question_type or QuestionType.MCQ
+
+    @property
+    def resolved_answer(self) -> str:
+        if self.answer is not None:
+            return self.answer
+        if self.student_answer is not None:
+            return self.student_answer
+        return ""
+
+
+class AgentReasoningEvent(BaseModel):
+    """Single step in the Live Agent Reasoning Trace panel."""
+
+    id: str
+    step_number: int = Field(ge=1)
+    event_type: AgentTraceEventType
+    title: str
+    detail: str
+    status: Literal["completed", "warning", "info", "success"]
+    timestamp: str
+    concept_label: str | None = None
+    metadata: dict[str, str | int] = Field(default_factory=dict)
 
 
 class RemediationExplanation(BaseModel):
@@ -217,12 +277,57 @@ class DiagnosticResult(BaseModel):
 class QuizSubmitResponse(BaseModel):
     """Response contract for POST /api/workspace/{id}/quiz/submit."""
 
-    workspace_id: str
+    # Member 3 Frontend QuizSubmissionResponse fields
     question_id: str
+    is_correct: bool
+    score: int = Field(ge=0, le=100)
+    feedback: str
+    explanation: str
+    next_difficulty: Difficulty | None = None
+    updated_mastery_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    citation: SourceCitation | None = None
+    feynman_strengths: list[str] | None = None
+    feynman_gaps: list[str] | None = None
+    reasoning_trace: list[AgentReasoningEvent] = Field(default_factory=list)
+
+    # Member 1 Diagnostic & Graph metadata
+    workspace_id: str
     concept_id: str
     diagnostic: DiagnosticResult
     remediation: RemediationExplanation | None = None
     updated_node: ConceptNode
+
+
+class AuthUser(BaseModel):
+    """Authenticated user payload returned by /api/auth/register and /api/auth/login."""
+
+    id: str
+    user_id: str
+    name: str
+    email: str
+
+
+class AuthRegisterRequest(BaseModel):
+    """Request payload for POST /api/auth/register."""
+
+    name: str = Field(min_length=1)
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=4)
+
+
+class AuthLoginRequest(BaseModel):
+    """Request payload for POST /api/auth/login."""
+
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=1)
+
+
+class AuthResponse(BaseModel):
+    """Response payload for POST /api/auth/register and POST /api/auth/login."""
+
+    user: AuthUser
+    access_token: str | None = None
+    token_type: str = "bearer"
 
 
 class VyomAgentState(TypedDict, total=False):
@@ -239,13 +344,19 @@ class VyomAgentState(TypedDict, total=False):
     difficulty: str
     retrieved_chunks: list[dict[str, Any]]
     question: dict[str, Any]
+    correct_option_id: str
+    correct_answer_text: str
+    rubric_keywords: list[str]
     question_id: str
     question_prompt: str
     student_answer: str
     correct_answer: str
-    rubric_keywords: list[str]
     diagnostic: dict[str, Any]
     remediation: dict[str, Any]
+    reasoning_trace: list[dict[str, Any]]
+    feynman_strengths: list[str]
+    feynman_gaps: list[str]
+    next_difficulty: str
     needs_remediation: bool
     remediation_concept_id: str
     remediation_concept_label: str
