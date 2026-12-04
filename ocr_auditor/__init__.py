@@ -1,0 +1,100 @@
+"""Member 2 isolated package for file ingestion, image preprocessing, OCR, and note auditing."""
+
+from ocr_auditor.auditor import GeminiAuditLLMClient, HandwrittenNoteAuditor
+from ocr_auditor.image_preprocess import (
+    ImagePreprocessingError,
+    PreprocessConfig,
+    preprocess_handwritten_image,
+)
+from ocr_auditor.ingestion import (
+    IngestionConfig,
+    IngestionError,
+    ingest_file,
+    split_text_into_chunks,
+)
+from ocr_auditor.interfaces import (
+    AuditLLMClient,
+    ChunkIndexWriter,
+    ConceptGraphUpdater,
+    ConceptListProvider,
+    MasteryStateProvider,
+    MaterialPersistenceProvider,
+    ReferenceChunkRetriever,
+    StudyGuideLLMClient,
+    VisionOCRClient,
+    WorkspaceContextProvider,
+)
+from ocr_auditor.ocr import GeminiVisionOCRClient, OCRConfig, run_handwritten_ocr
+from ocr_auditor.revision_radar import (
+    GeminiStudyGuideLLMClient,
+    RevisionRadar,
+    RevisionRadarConfig,
+    compute_decayed_mastery,
+)
+from ocr_auditor.schemas import (
+    Citation,
+    ConceptMasteryRecord,
+    Contradiction,
+    IngestedChunk,
+    IngestionResult,
+    MissingConcept,
+    NoteAuditReport,
+    OCRResult,
+    PartiallyCoveredConcept,
+    PreprocessResult,
+    RevisionPlanItem,
+    RevisionPlanResponse,
+    SourceType,
+    WorkspaceMode,
+    WorkspaceUploadResponse,
+)
+from ocr_auditor.workspace_service import (
+    handle_revision_plan,
+    handle_workspace_upload,
+)
+
+__all__ = [
+    "AuditLLMClient",
+    "ChunkIndexWriter",
+    "Citation",
+    "ConceptGraphUpdater",
+    "ConceptListProvider",
+    "ConceptMasteryRecord",
+    "Contradiction",
+    "GeminiAuditLLMClient",
+    "GeminiStudyGuideLLMClient",
+    "GeminiVisionOCRClient",
+    "HandwrittenNoteAuditor",
+    "ImagePreprocessingError",
+    "IngestedChunk",
+    "IngestionConfig",
+    "IngestionError",
+    "IngestionResult",
+    "MasteryStateProvider",
+    "MaterialPersistenceProvider",
+    "MissingConcept",
+    "NoteAuditReport",
+    "OCRConfig",
+    "OCRResult",
+    "PartiallyCoveredConcept",
+    "PreprocessConfig",
+    "PreprocessResult",
+    "ReferenceChunkRetriever",
+    "RevisionPlanItem",
+    "RevisionPlanResponse",
+    "RevisionRadar",
+    "RevisionRadarConfig",
+    "SourceType",
+    "StudyGuideLLMClient",
+    "VisionOCRClient",
+    "WorkspaceContextProvider",
+    "WorkspaceMode",
+    "WorkspaceUploadResponse",
+    "compute_decayed_mastery",
+    "handle_revision_plan",
+    "handle_workspace_upload",
+    "ingest_file",
+    "preprocess_handwritten_image",
+    "run_handwritten_ocr",
+    "split_text_into_chunks",
+]
