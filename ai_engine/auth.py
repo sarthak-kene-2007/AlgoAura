@@ -12,6 +12,8 @@ import time
 import uuid
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -33,20 +35,39 @@ class _StoredUser:
 
 
 class AuthService:
-    """Lightweight in-memory user store with PBKDF2 password hashing & HMAC tokens."""
+    """User store with PBKDF2 password hashing, HMAC tokens, and optional SQLite persistence."""
 
-    def __init__(self, secret_key: str | None = None) -> None:
+    def __init__(
+        self,
+        secret_key: str | None = None,
+        db_path: str | Path | None = None,
+        user_store: Any | None = None,
+    ) -> None:
         self._secret = (
             secret_key or os.getenv("VYOM_AUTH_SECRET", "").strip() or secrets.token_hex(32)
         ).encode("utf-8")
         self._users_by_email: dict[str, _StoredUser] = {}
+        if user_store is not None:
+            self._user_store = user_store
+        elif db_path is not None:
+            from backend.db.adapters import SQLiteUserStore
+
+            self._user_store = SQLiteUserStore(db_path=db_path)
+        else:
+            self._user_store = None
 
     def register(self, name: str, email: str, password: str) -> AuthResponse:
         normalized_email = email.strip().lower()
         clean_name = name.strip()
         if "@" not in normalized_email or not clean_name:
             raise HTTPException(status_code=400, detail="Valid name and email are required.")
-        if normalized_email in self._users_by_email:
+
+        existing = (
+            self._user_store.get_by_email(normalized_email)
+            if self._user_store is not None
+            else self._users_by_email.get(normalized_email)
+        )
+        if existing is not None:
             raise HTTPException(status_code=409, detail="Email is already registered.")
 
         user_id = f"usr_{uuid.uuid4().hex[:10]}"
@@ -60,12 +81,37 @@ class AuthService:
             salt_hex=salt.hex(),
             password_hash_hex=pw_hash.hex(),
         )
-        self._users_by_email[normalized_email] = stored
+        if self._user_store is not None:
+            self._user_store.create(
+                user_id=stored.user_id,
+                name=stored.name,
+                email=stored.email,
+                salt_hex=stored.salt_hex,
+                password_hash_hex=stored.password_hash_hex,
+            )
+        else:
+            self._users_by_email[normalized_email] = stored
         return self._build_response(stored)
 
     def login(self, email: str, password: str) -> AuthResponse:
         normalized_email = email.strip().lower()
-        stored = self._users_by_email.get(normalized_email)
+        stored: _StoredUser | None
+        if self._user_store is not None:
+            row = self._user_store.get_by_email(normalized_email)
+            stored = (
+                _StoredUser(
+                    user_id=row["user_id"],
+                    name=row["name"],
+                    email=row["email"],
+                    salt_hex=row["salt_hex"],
+                    password_hash_hex=row["password_hash_hex"],
+                )
+                if row is not None
+                else None
+            )
+        else:
+            stored = self._users_by_email.get(normalized_email)
+
         if stored is None:
             raise HTTPException(status_code=401, detail="Invalid email or password.")
 
@@ -101,8 +147,13 @@ class AuthService:
 
 @lru_cache(maxsize=1)
 def get_auth_service() -> AuthService:
-    """Return process-wide AuthService singleton (overridable in FastAPI tests)."""
-    return AuthService()
+    """Return process-wide SQLite-backed AuthService singleton (overridable in FastAPI tests)."""
+    try:
+        from backend.db.adapters import SQLiteUserStore
+
+        return AuthService(user_store=SQLiteUserStore())
+    except Exception:
+        return AuthService()
 
 
 auth_router = APIRouter(prefix="/api/auth", tags=["member1-auth"])

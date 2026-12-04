@@ -124,31 +124,117 @@ def _slugify(label: str) -> str:
 class ConceptGraphManager:
     """Manages per-workspace NetworkX DAGs, mastery states, and backtracking."""
 
-    def __init__(self, llm_client: GraphExtractorLLMClient | None = None) -> None:
+    def __init__(
+        self,
+        llm_client: GraphExtractorLLMClient | None = None,
+        persistence: Any | None = None,
+    ) -> None:
         self._graphs: dict[str, nx.DiGraph] = {}
         self._llm_client = llm_client
+        self._persistence = persistence
+
+    def has_graph(self, workspace_id: str) -> bool:
+        """Return True if workspace graph exists in memory or persisted SQLite storage."""
+        if workspace_id in self._graphs:
+            return True
+        loaded = self._load_persisted_graph(workspace_id)
+        if loaded is not None:
+            self._graphs[workspace_id] = loaded
+            return True
+        return False
+
+    def _load_persisted_graph(self, workspace_id: str) -> nx.DiGraph | None:
+        if self._persistence is None:
+            return None
+        snapshot = self._persistence.load_graph(workspace_id)
+        if not snapshot or not snapshot.get("nodes"):
+            return None
+
+        graph = nx.DiGraph()
+        for node in snapshot["nodes"]:
+            cid = node["id"]
+            score = float(node.get("mastery_score", 0.0))
+            raw_reviewed = node.get("last_reviewed_at")
+            reviewed_dt: datetime | None = None
+            if isinstance(raw_reviewed, str) and raw_reviewed:
+                try:
+                    reviewed_dt = datetime.fromisoformat(raw_reviewed)
+                except ValueError:
+                    reviewed_dt = None
+            elif isinstance(raw_reviewed, datetime):
+                reviewed_dt = raw_reviewed
+
+            desc = str(node.get("description", ""))
+            graph.add_node(
+                cid,
+                label=str(node["label"]),
+                description=desc,
+                learning_summary=desc,
+                category=str(node.get("category") or "Core Concept"),
+                source_references=list(node.get("source_references") or []),
+                mastery_score=score,
+                state=score_to_mastery_state(score),
+                last_reviewed_at=reviewed_dt,
+                attempts_count=int(node.get("attempts_count", 0)),
+                correct_count=int(node.get("correct_count", 0)),
+            )
+
+        for edge in snapshot.get("edges") or []:
+            u, v = edge["source"], edge["target"]
+            if u in graph and v in graph and u != v and not nx.has_path(graph, v, u):
+                graph.add_edge(u, v, relation="prerequisite")
+        return graph
+
+    def _persist_graph(self, workspace_id: str, graph: nx.DiGraph) -> None:
+        if self._persistence is None:
+            return
+        nodes_payload = []
+        for node_id in nx.topological_sort(graph):
+            data = graph.nodes[node_id]
+            state: MasteryState = data["state"]
+            nodes_payload.append(
+                {
+                    "id": node_id,
+                    "label": str(data["label"]),
+                    "mastery_score": float(data["mastery_score"]),
+                    "status": state.value,
+                    "last_reviewed_at": data.get("last_reviewed_at"),
+                    "description": str(data.get("description", "")),
+                    "category": str(data.get("category", "Core Concept")),
+                    "source_references": list(data.get("source_references") or []),
+                    "attempts_count": int(data.get("attempts_count", 0)),
+                    "correct_count": int(data.get("correct_count", 0)),
+                }
+            )
+        edges_payload = [{"source": u, "target": v} for u, v in graph.edges()]
+        self._persistence.save_graph(workspace_id, nodes_payload, edges_payload)
 
     def get_or_create_graph(self, workspace_id: str) -> nx.DiGraph:
         """Return an existing workspace DAG or initialize a connected 8-concept starter DAG."""
         if workspace_id not in self._graphs:
-            graph = self._build_dag_from_spec(
-                concepts=[
-                    {
-                        "concept_id": _slugify(label),
-                        "label": label,
-                        "description": desc,
-                    }
-                    for label, desc in _DEFAULT_CONCEPT_CHAIN
-                ],
-                edges=[
-                    {
-                        "source": _slugify(_DEFAULT_CONCEPT_CHAIN[i][0]),
-                        "target": _slugify(_DEFAULT_CONCEPT_CHAIN[i + 1][0]),
-                    }
-                    for i in range(len(_DEFAULT_CONCEPT_CHAIN) - 1)
-                ],
-            )
-            self._graphs[workspace_id] = graph
+            persisted = self._load_persisted_graph(workspace_id)
+            if persisted is not None:
+                self._graphs[workspace_id] = persisted
+            else:
+                graph = self._build_dag_from_spec(
+                    concepts=[
+                        {
+                            "concept_id": _slugify(label),
+                            "label": label,
+                            "description": desc,
+                        }
+                        for label, desc in _DEFAULT_CONCEPT_CHAIN
+                    ],
+                    edges=[
+                        {
+                            "source": _slugify(_DEFAULT_CONCEPT_CHAIN[i][0]),
+                            "target": _slugify(_DEFAULT_CONCEPT_CHAIN[i + 1][0]),
+                        }
+                        for i in range(len(_DEFAULT_CONCEPT_CHAIN) - 1)
+                    ],
+                )
+                self._graphs[workspace_id] = graph
+                self._persist_graph(workspace_id, graph)
         return self._graphs[workspace_id]
 
     def update_from_chunks(
@@ -162,6 +248,10 @@ class ConceptGraphManager:
             return [str(graph.nodes[n]["label"]) for n in nx.topological_sort(graph)]
 
         # Preserve prior mastery stats if concepts match across re-extractions
+        if workspace_id not in self._graphs:
+            persisted = self._load_persisted_graph(workspace_id)
+            if persisted is not None:
+                self._graphs[workspace_id] = persisted
         previous_nodes = (
             dict(self._graphs[workspace_id].nodes(data=True))
             if workspace_id in self._graphs
@@ -189,6 +279,7 @@ class ConceptGraphManager:
             chunks=normalized_chunks,
         )
         self._graphs[workspace_id] = graph
+        self._persist_graph(workspace_id, graph)
         return [str(graph.nodes[n]["label"]) for n in nx.topological_sort(graph)]
 
     def get_workspace_concepts(self, workspace_id: str) -> list[str]:
@@ -383,6 +474,17 @@ class ConceptGraphManager:
         data["last_reviewed_at"] = datetime.now(timezone.utc)
         data["attempts_count"] = attempts + 1
         data["correct_count"] = correct_count
+
+        if self._persistence is not None:
+            self._persistence.update_mastery(
+                workspace_id=workspace_id,
+                concept_id=concept_id,
+                mastery_score=data["mastery_score"],
+                status=data["state"].value,
+                last_reviewed_at=data["last_reviewed_at"],
+                attempts_count=data["attempts_count"],
+                correct_count=data["correct_count"],
+            )
 
         return prev_score, self.get_node(workspace_id, concept_id)
 
