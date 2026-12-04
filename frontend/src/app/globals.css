@@ -1,0 +1,119 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  /* Vyom AI Official Brand Palette */
+  --vyom-navy: #10152f;
+  --vyom-purple: #5527c8;
+  --vyom-violet: #813de0;
+  --vyom-blue: #168bea;
+  --vyom-orange: #ff781f;
+
+  /* Background Palette */
+  --vyom-bg-warm: #fff9f3;
+  --vyom-bg-cream: #fff3e8;
+  --vyom-bg-lavender: #f3eeff;
+  --vyom-bg-mint: #e7faf1;
+  --vyom-surface: #ffffff;
+
+  /* Accent Palette */
+  --vyom-peach: #ffd5b5;
+  --vyom-soft-orange: #ffe3cc;
+  --vyom-light-purple: #e7dcff;
+  --vyom-mint-green: #b9f0da;
+
+  /* Knowledge Graph Status Palette */
+  --vyom-status-red: #ef5350;
+  --vyom-status-amber: #ffb74d;
+  --vyom-status-green: #36b978;
+
+  --background: var(--vyom-bg-warm);
+  --foreground: var(--vyom-navy);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+html,
+body {
+  background-color: var(--vyom-bg-warm);
+  color: var(--vyom-navy);
+  font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Custom Vyom AI Gradients & Surfaces */
+.vyom-sidebar-gradient {
+  background: linear-gradient(180deg, #10152f 0%, #171944 58%, #281959 100%);
+}
+
+.vyom-cta-gradient {
+  background: linear-gradient(135deg, #ff781f 0%, #813de0 55%, #5527c8 100%);
+}
+
+.vyom-cta-gradient:hover {
+  background: linear-gradient(135deg, #ff8536 0%, #8b4ae8 55%, #5f31d4 100%);
+}
+
+.vyom-purple-blue-gradient {
+  background: linear-gradient(135deg, #5527c8 0%, #168bea 100%);
+}
+
+.vyom-card-shadow {
+  box-shadow: 0 10px 30px -10px rgba(16, 21, 47, 0.08),
+    0 2px 8px -2px rgba(85, 39, 200, 0.05);
+}
+
+.vyom-soft-shadow {
+  box-shadow: 0 4px 18px -4px rgba(16, 21, 47, 0.06);
+}
+
+/* React Flow polish matching Vyom AI light aesthetic */
+.react-flow__controls {
+  border-radius: 14px !important;
+  overflow: hidden;
+  border: 1px solid #e7dcff !important;
+  box-shadow: 0 8px 24px -6px rgba(16, 21, 47, 0.12) !important;
+}
+
+.react-flow__controls-button {
+  background-color: #ffffff !important;
+  border-bottom: 1px solid #f3eeff !important;
+  color: #10152f !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: #f3eeff !important;
+  color: #5527c8 !important;
+}
+
+.react-flow__minimap {
+  border-radius: 14px !important;
+  border: 1px solid #e7dcff !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 8px 24px -6px rgba(16, 21, 47, 0.1) !important;
+}
+
+/* Smooth subtle scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(85, 39, 200, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(85, 39, 200, 0.34);
+}
