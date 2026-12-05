@@ -220,6 +220,7 @@ class QuizSubmitRequest(BaseModel):
     difficulty: Difficulty | None = None
     correct_answer: str = ""
     rubric_keywords: list[str] = Field(default_factory=list)
+    options: list[QuizOption] = Field(default_factory=list)
 
     @property
     def resolved_mode(self) -> QuestionType:

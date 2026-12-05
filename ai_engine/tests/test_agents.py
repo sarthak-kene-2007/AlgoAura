@@ -146,3 +146,106 @@ def test_feynman_submission_returns_strengths_and_gaps() -> None:
     assert resp.feynman_strengths is not None
     assert resp.feynman_gaps is not None
     assert len(resp.reasoning_trace) >= 2
+
+
+def test_mcq_with_llm_grades_option_id_deterministically_and_passes_option_text() -> None:
+    class StrictOptionAwareMockLLM:
+        def __init__(self) -> None:
+            self.prompts: list[str] = []
+
+        def generate_json(self, prompt: str) -> dict[str, object]:
+            self.prompts.append(prompt)
+            if "Generate a" in prompt:
+                return {
+                    "prompt": "What is the primary function of a topic sentence?",
+                    "hint": "Focus on paragraph structure.",
+                    "options": [
+                        "To conclude the entire essay",
+                        "To establish one clear central idea for that body paragraph",
+                        "To list random facts",
+                        "To draw a diagram",
+                    ],
+                    "correct_index": 1,
+                    "correct_answer": "To establish one clear central idea for that body paragraph",
+                    "rubric_keywords": ["central", "idea", "paragraph"],
+                }
+            # Simulate an LLM that would reject a bare letter if option text wasn't shown
+            if "Student selected option:" in prompt and "To establish one clear central idea" in prompt:
+                return {
+                    "is_correct": True,
+                    "score": 1.0,
+                    "mistake_type": "None",
+                    "feedback": "Correctly identified the central idea function.",
+                }
+            return {
+                "is_correct": False,
+                "score": 0.0,
+                "mistake_type": "Careless Slip",
+                "feedback": "Option A describes a conclusion, not a topic sentence.",
+            }
+
+    ws_id = "ws-mcq-llm"
+    store = ChromaVectorStore(collection_name=f"test_mcq_llm_{uuid.uuid4().hex[:8]}")
+    chunks = [
+        IngestedChunk(
+            chunk_id="m1",
+            workspace_id=ws_id,
+            text="# Topic Sentences\nEvery body paragraph needs a clear topic sentence.",
+            source_type=SourceType.SLIDES,
+            filename="essay.pptx",
+            page=6,
+        )
+    ]
+    store.index_chunks(ws_id, chunks)
+    mgr = ConceptGraphManager()
+    mgr.update_from_chunks(ws_id, chunks)
+    llm = StrictOptionAwareMockLLM()
+    orch = VyomAgentOrchestrator(vector_store=store, graph_manager=mgr, llm_client=llm)
+
+    node = mgr.get_graph_response(ws_id).nodes[0]
+    q, _ = orch.generate_next_quiz(
+        workspace_id=ws_id,
+        concept_id=node.id,
+        question_type=QuestionType.MCQ,
+        difficulty=Difficulty.EASY,
+    )
+
+    # 1. Correct option ID ("B") is graded correct deterministically
+    ok_resp = orch.evaluate_submission(
+        workspace_id=ws_id,
+        question_id=q.question_id,
+        concept_id=node.id,
+        student_answer="B",
+    )
+    assert ok_resp.is_correct is True
+    assert ok_resp.score == 100
+    assert ok_resp.diagnostic.mistake_type == MistakeType.NONE
+
+    # 2. Incorrect option ID ("A") passes full option text to LLM for feedback
+    bad_resp = orch.evaluate_submission(
+        workspace_id=ws_id,
+        question_id=q.question_id,
+        concept_id=node.id,
+        student_answer="A",
+    )
+    assert bad_resp.is_correct is False
+    assert bad_resp.score == 0
+    assert any("A: To conclude the entire essay" in p for p in llm.prompts)
+
+    # 3. Missing question_bank entry (e.g., server restart) with client-supplied options still grades B right
+    orphan_resp = orch.evaluate_submission(
+        workspace_id=ws_id,
+        question_id="q_after_restart",
+        concept_id=node.id,
+        student_answer="B",
+        question_prompt=q.prompt,
+        question_type=QuestionType.MCQ,
+        difficulty=Difficulty.EASY,
+        options=q.options,
+    )
+    assert orphan_resp.is_correct is True
+    assert orphan_resp.score == 100
+    assert any(
+        "B: To establish one clear central idea for that body paragraph" in p
+        for p in llm.prompts
+    )

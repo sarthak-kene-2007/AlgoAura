@@ -230,6 +230,9 @@ export async function submitQuizAnswer(
             question_id: question.question_id,
             concept_id: question.concept_id,
             mode: question.mode,
+            difficulty: question.difficulty,
+            question_prompt: question.prompt,
+            options: question.options ?? [],
             answer,
           }),
         }

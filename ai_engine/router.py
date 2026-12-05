@@ -219,6 +219,7 @@ def submit_quiz_answer(
             difficulty=payload.difficulty,
             correct_answer=payload.correct_answer,
             rubric_keywords=payload.rubric_keywords,
+            options=payload.options,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

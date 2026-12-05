@@ -265,6 +265,7 @@ class VyomAgentOrchestrator:
         difficulty: Difficulty | None = None,
         correct_answer: str = "",
         rubric_keywords: list[str] | None = None,
+        options: list[QuizOption] | list[dict[str, Any]] | None = None,
     ) -> QuizSubmitResponse:
         """Run Diagnostic Agent (+ Remediation Tutor Agent if needed) via LangGraph."""
         stored = self._question_bank.get(question_id)
@@ -296,6 +297,15 @@ class VyomAgentOrchestrator:
                 else _extract_keywords(node.description, node.label)
             )
         )
+        serialized_options = [
+            opt.model_dump() if hasattr(opt, "model_dump") else dict(opt)
+            for opt in (options or [])
+        ]
+        question_payload = (
+            stored.question.model_dump()
+            if stored
+            else ({"options": serialized_options} if serialized_options else {})
+        )
 
         initial_state: VyomAgentState = {
             "task": "evaluate_and_remediate",
@@ -312,7 +322,7 @@ class VyomAgentOrchestrator:
             "correct_option_id": resolved_correct_id,
             "correct_answer": resolved_correct_text,
             "rubric_keywords": resolved_keywords,
-            "question": stored.question.model_dump() if stored else {},
+            "question": question_payload,
         }
 
         final_state = self._workflow.invoke(initial_state)
@@ -445,7 +455,18 @@ class VyomAgentOrchestrator:
             keywords = [str(k) for k in (generated.get("rubric_keywords") or keywords)]
             if q_type == QuestionType.MCQ and len(raw_options) >= 2:
                 raw_options = raw_options[:4]
-                corr_idx = int(generated.get("correct_index") or 0) % len(raw_options)
+                raw_corr_idx = generated.get("correct_index")
+                if raw_corr_idx is None and correct_answer_text:
+                    corr_idx = next(
+                        (
+                            i
+                            for i, opt in enumerate(raw_options)
+                            if opt.strip().lower() == correct_answer_text.strip().lower()
+                        ),
+                        0,
+                    )
+                else:
+                    corr_idx = int(raw_corr_idx or 0) % len(raw_options)
                 letters = ["A", "B", "C", "D"]
                 structured_options = [
                     QuizOption(id=letters[i], label=letters[i], text=opt)
@@ -737,6 +758,34 @@ class VyomAgentOrchestrator:
             "remediation_concept_label": remediation_target_label,
         }
 
+    @staticmethod
+    def _resolve_mcq_selection(
+        student_answer: str,
+        raw_options: list[dict[str, Any]],
+    ) -> tuple[str, str]:
+        """Resolve an MCQ submission ('A', option label, or option text) to (id, text)."""
+        ans_low = student_answer.lower().strip()
+        for opt in raw_options:
+            opt_id = str(opt.get("id", "")).strip()
+            opt_label = str(opt.get("label", "")).strip()
+            opt_text = str(opt.get("text", "")).strip()
+            if ans_low in {opt_id.lower(), opt_label.lower(), opt_text.lower()} and ans_low:
+                return opt_id or opt_label, opt_text
+        return "", ""
+
+    @staticmethod
+    def _format_mcq_options(raw_options: list[dict[str, Any]]) -> str:
+        """Render MCQ options for LLM diagnostic prompts."""
+        lines: list[str] = []
+        for opt in raw_options:
+            opt_id = str(opt.get("id") or opt.get("label") or "").strip()
+            opt_text = str(opt.get("text", "")).strip()
+            if opt_id and opt_text:
+                lines.append(f"{opt_id}: {opt_text}")
+            elif opt_text:
+                lines.append(opt_text)
+        return "\n".join(lines)
+
     def _evaluate_answer(
         self,
         concept_label: str,
@@ -757,6 +806,116 @@ class VyomAgentOrchestrator:
     ]:
         if not student_answer:
             return False, 0.0, None, "", [], ["No explanation provided."]
+
+        ans_low = student_answer.lower().strip()
+        corr_low = correct_answer.lower().strip()
+        corr_id_low = correct_option_id.lower().strip()
+
+        if q_type == QuestionType.MCQ:
+            selected_id, selected_text = self._resolve_mcq_selection(
+                student_answer, raw_options
+            )
+            selected_low = selected_text.lower().strip()
+            selected_id_low = selected_id.lower().strip()
+            selected_display = (
+                f"{selected_id}: {selected_text}"
+                if selected_id and selected_text
+                else (selected_text or student_answer)
+            )
+            options_block = self._format_mcq_options(raw_options)
+
+            if corr_id_low or corr_low:
+                is_correct = bool(
+                    (corr_id_low and ans_low == corr_id_low)
+                    or (corr_id_low and selected_id_low and selected_id_low == corr_id_low)
+                    or (
+                        corr_low
+                        and (
+                            ans_low == corr_low
+                            or (selected_low and selected_low == corr_low)
+                            or (ans_low in corr_low and len(ans_low) > 8)
+                        )
+                    )
+                )
+                if is_correct:
+                    ok_feedback = (
+                        f"Spot on! Option {correct_option_id} ({correct_answer}) is correct."
+                        if correct_option_id and correct_answer
+                        else ""
+                    )
+                    return True, 1.0, MistakeType.NONE, ok_feedback, [], []
+
+                compare_text = selected_low or ans_low
+                ans_tokens = set(re.findall(r"[a-z0-9]{3,}", compare_text))
+                corr_tokens = set(re.findall(r"[a-z0-9]{3,}", corr_low))
+                overlap = (
+                    len(ans_tokens & corr_tokens) / max(1, len(corr_tokens))
+                    if corr_tokens
+                    else 0.0
+                )
+                fallback_score = round(overlap * 0.45, 2)
+
+                if self._llm_client is not None:
+                    try:
+                        expected_display = (
+                            f"{correct_option_id}: {correct_answer}"
+                            if correct_option_id and correct_answer
+                            else (correct_answer or correct_option_id)
+                        )
+                        eval_prompt = (
+                            f"Evaluate this incorrect MCQ selection for '{concept_label}'.\n"
+                            f"Question: {question_prompt}\n"
+                            + (f"Options:\n{options_block}\n" if options_block else "")
+                            + f"Correct option: {expected_display}\n"
+                            f"Student selected option: {selected_display}\n"
+                            "Note: The student selected a multiple-choice option above; explain why "
+                            "the chosen option is incorrect compared to the correct option (do NOT say "
+                            "the answer is insufficient merely for being an option letter).\n"
+                            "Return JSON: {mistake_type ('Missing Prerequisite'|'Conceptual Misconception'|'Careless Slip'), "
+                            "feedback (str)}."
+                        )
+                        res = self._llm_client.generate_json(eval_prompt) or {}
+                        raw_mt = str(res.get("mistake_type") or "")
+                        mt = (
+                            MistakeType(raw_mt)
+                            if raw_mt in {m.value for m in MistakeType} and raw_mt != MistakeType.NONE.value
+                            else None
+                        )
+                        return False, fallback_score, mt, str(res.get("feedback") or ""), [], []
+                    except Exception:
+                        pass
+
+                return False, fallback_score, None, "", [], []
+
+            # No stored answer key (e.g., server restarted mid-quiz): ask LLM with full option text
+            if self._llm_client is not None:
+                try:
+                    eval_prompt = (
+                        f"Evaluate this MCQ student selection for '{concept_label}'.\n"
+                        f"Question: {question_prompt}\n"
+                        + (f"Options:\n{options_block}\n" if options_block else "")
+                        + f"Student selected option: {selected_display}\n"
+                        "Judge correctness based on the full text of the selected option above "
+                        "(do NOT penalize the student for submitting an option letter).\n"
+                        "Return JSON: {is_correct (bool), score (0.0-1.0), "
+                        "mistake_type ('None'|'Missing Prerequisite'|'Conceptual Misconception'|'Careless Slip'), "
+                        "feedback (str)}."
+                    )
+                    res = self._llm_client.generate_json(eval_prompt) or {}
+                    if "is_correct" in res:
+                        is_ok = bool(res["is_correct"])
+                        sc = max(0.0, min(1.0, float(res.get("score", 1.0 if is_ok else 0.2))))
+                        raw_mt = str(res.get("mistake_type") or "None")
+                        mt = (
+                            MistakeType(raw_mt)
+                            if raw_mt in {m.value for m in MistakeType}
+                            else None
+                        )
+                        return is_ok, sc, mt, str(res.get("feedback") or ""), [], []
+                except Exception:
+                    pass
+
+            return False, 0.0, None, "", [], []
 
         if self._llm_client is not None:
             try:
@@ -789,34 +948,6 @@ class VyomAgentOrchestrator:
                     )
             except Exception:
                 pass
-
-        ans_low = student_answer.lower().strip()
-        corr_low = correct_answer.lower().strip()
-        corr_id_low = correct_option_id.lower().strip()
-
-        if q_type == QuestionType.MCQ:
-            # Match option id ("A".."D"), option label, or option text
-            if corr_id_low and ans_low == corr_id_low:
-                return True, 1.0, MistakeType.NONE, "", [], []
-            if corr_low and (
-                ans_low == corr_low or (ans_low in corr_low and len(ans_low) > 8)
-            ):
-                return True, 1.0, MistakeType.NONE, "", [], []
-            # If caller passed option id without stored item and no correct_answer, fallback check
-            selected_text = ""
-            for opt in raw_options:
-                if str(opt.get("id", "")).lower() == ans_low:
-                    selected_text = str(opt.get("text", "")).lower()
-                    break
-            compare_text = selected_text or ans_low
-            ans_tokens = set(re.findall(r"[a-z0-9]{3,}", compare_text))
-            corr_tokens = set(re.findall(r"[a-z0-9]{3,}", corr_low))
-            overlap = (
-                len(ans_tokens & corr_tokens) / max(1, len(corr_tokens))
-                if corr_tokens
-                else 0.0
-            )
-            return False, round(overlap * 0.45, 2), None, "", [], []
 
         # Feynman evaluation via rubric keyword & concept coverage
         ans_tokens = set(re.findall(r"[a-z0-9]{3,}", ans_low))
